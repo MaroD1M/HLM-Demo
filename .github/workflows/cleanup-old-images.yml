@@ -1,0 +1,131 @@
+name: Cleanup Old Container Images
+
+# 每周清理过期的 GHCR 镜像版本：保留 latest 和最近 N 个正式 release，
+# 删除更早的 tagged 版本以及长期未引用的无 tag 子清单。
+
+on:
+  workflow_dispatch:
+    inputs:
+      keep_releases:
+        description: '保留最近几个正式 release（默认 2）'
+        required: false
+        default: '2'
+        type: string
+      untagged_days:
+        description: '删除超过多少天的无 tag 版本（默认 30，0 表示不清理）'
+        required: false
+        default: '30'
+        type: string
+  schedule:
+    - cron: '43 4 * * 0'
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: cleanup-old-images
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Delete stale image versions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+          PACKAGE: ${{ github.event.repository.name }}
+          KEEP_RELEASES: ${{ github.event.inputs.keep_releases || '2' }}
+          UNTAGGED_DAYS: ${{ github.event.inputs.untagged_days || '30' }}
+        run: |
+          set -euo pipefail
+          owner="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
+          pkg="$(printf '%s' "$PACKAGE" | tr '[:upper:]' '[:lower:]')"
+
+          keep_releases="$(printf '%s' "${KEEP_RELEASES:-2}" | tr -cd '0-9')"
+          [ -n "$keep_releases" ] || keep_releases=2
+          untagged_days="$(printf '%s' "${UNTAGGED_DAYS:-30}" | tr -cd '0-9')"
+          [ -n "$untagged_days" ] || untagged_days=30
+
+          releases="$(gh release list --repo "$GITHUB_REPOSITORY" --limit "$keep_releases" --json tagName --jq '.[].tagName')"
+          if [ -z "$releases" ]; then
+            echo "::error::No releases found; refusing to delete image versions."
+            exit 1
+          fi
+
+          keep_file="$(mktemp)"
+          {
+            echo latest
+            printf '%s\n' "$releases" | while IFS= read -r tag; do
+              printf '%s\n%s\n' "$tag" "${tag#v}"
+            done
+          } | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | grep -v '^$' | sort -u > "$keep_file"
+
+          echo "Preserving tags:"
+          cat "$keep_file"
+
+          oldest_release_epoch="$(gh release list --repo "$GITHUB_REPOSITORY" --limit "$keep_releases" --json publishedAt --jq '.[].publishedAt' | sort | head -1 | xargs -r -I{} date -d {} +%s 2>/dev/null || true)"
+          cutoff=0
+          if [ "$untagged_days" -gt 0 ] && [ "${oldest_release_epoch:-0}" -gt 0 ]; then
+            cutoff=$(( $(date -u +%s) - untagged_days * 86400 ))
+            guard=$(( oldest_release_epoch - 86400 ))
+            if [ "$guard" -lt "$cutoff" ]; then cutoff=$guard; fi
+            echo "Untagged cleanup cutoff: $(date -u -d "@$cutoff" +%Y-%m-%dT%H:%M:%SZ)"
+          else
+            echo "Untagged cleanup disabled"
+          fi
+
+          gh api --paginate "users/$owner/packages/container/$pkg/versions?per_page=100" \
+            --jq '.[] | [.id, (((.metadata.container.tags // []) | join(",")) | if . == "" then "-" else . end), (.created_at // "")] | @tsv' > /tmp/versions.tsv
+
+          count="$(grep -c . /tmp/versions.tsv || true)"
+          echo "Inspecting $count versions in $pkg"
+          delete_ids="$(mktemp)"
+          tagged=0
+          untagged=0
+
+          while IFS=$'\t' read -r id tags created; do
+            [ -z "$id" ] && continue
+            if [ "$tags" = "-" ]; then
+              if [ "$cutoff" -gt 0 ] && [ -n "$created" ]; then
+                ts="$(date -d "$created" +%s 2>/dev/null || echo 0)"
+                if [ "${ts:-0}" -gt 0 ] && [ "$ts" -lt "$cutoff" ]; then
+                  echo "Queuing untagged $pkg version $id (created $created)"
+                  echo "$id" >> "$delete_ids"
+                  untagged=$((untagged + 1))
+                fi
+              fi
+              continue
+            fi
+
+            keep=0
+            IFS=',' read -ra tag_array <<< "$tags"
+            for tag in "${tag_array[@]}"; do
+              if grep -Fxq "$tag" "$keep_file"; then
+                keep=1
+                break
+              fi
+            done
+            if [ "$keep" -eq 0 ]; then
+              echo "Queuing $pkg:$tags (version $id)"
+              echo "$id" >> "$delete_ids"
+              tagged=$((tagged + 1))
+            fi
+          done < /tmp/versions.tsv
+
+          echo "Queued $tagged tagged and $untagged untagged versions for deletion"
+          if [ ! -s "$delete_ids" ]; then
+            echo "Nothing to delete."
+            exit 0
+          fi
+
+          export owner pkg
+          delete_version() {
+            if ! out=$(gh api --method DELETE "users/$owner/packages/container/$pkg/versions/$1" 2>&1); then
+              echo "  delete failed $1: $(printf '%s' "$out" | head -c 300)"
+            fi
+          }
+          export -f delete_version
+          xargs -P 4 -n 1 bash -c 'delete_version "$0"' < "$delete_ids"
