@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 import time
 
-from core.services.name_utils import basename_of, normalize_name
+from core.services.name_utils import basename_of, normalize_name, path_prefix_related
 
 
 def _norm(v):
@@ -177,6 +177,67 @@ def _match_by_filelist(row, downloader, candidate_torrents, list_torrent_files, 
     return result
 
 
+def _match_by_folder_size(row, source_parent, candidates, list_torrent_files, files_cache, downloader=None):
+    """Fallback for renamed files: match by torrent folder + exact file size.
+
+    Only considers torrents whose name/content folder strongly matches the
+    file's parent folder, so arbitrary renames inside a torrent folder can
+    still resolve to the correct torrent without trusting the file name.
+    """
+    try:
+        target_size = int(getattr(row, 'file_size', 0) or 0)
+    except Exception:
+        target_size = 0
+    if target_size <= 0:
+        return None, 'missing_size'
+    source_folder = normalize_name(Path(str(getattr(row, 'source_path', '') or '')).parent.name)
+    parent = normalize_name(source_parent or '')
+
+    winners = set()
+    for torrent in candidates or []:
+        th = str(torrent.get('hash') or '').strip()
+        if not th:
+            continue
+        t_name = normalize_name(torrent.get('name') or '')
+        content_base = basename_of(torrent.get('content_path') or '')
+        save_path = normalize_name(torrent.get('save_path') or '')
+        content_path = normalize_name(torrent.get('content_path') or '')
+        expected_content = f"{save_path.rstrip('/')}/{t_name}" if save_path and t_name else ''
+        folder_related = bool(
+            source_folder and t_name and len(source_folder) >= 4
+            and (source_folder in t_name or t_name in source_folder)
+        )
+        strong = bool(
+            (source_folder and (source_folder == t_name or source_folder == content_base))
+            or folder_related
+            or (parent and content_path and path_prefix_related(parent, content_path))
+            or (parent and expected_content and path_prefix_related(parent, expected_content))
+        )
+        if not strong:
+            continue
+        if th in files_cache:
+            files = files_cache[th]
+        else:
+            files = list_torrent_files(downloader, th)
+            files_cache[th] = files
+        if files is None:
+            continue
+        for item in files:
+            try:
+                size = int(item.get('size') or 0)
+            except Exception:
+                size = 0
+            if size == target_size:
+                winners.add(th)
+                break
+
+    if len(winners) == 1:
+        return next(iter(winners)), 'folder_size_match'
+    if len(winners) > 1:
+        return None, f'folder_size_conflict:{len(winners)}'
+    return None, 'folder_size_no_match'
+
+
 def scan_backfill_rows(rows, downloader_resolver, list_torrents, list_torrent_files, log_operation, should_stop=None, max_failures=2, allow_global_fallback=True, max_candidates=120, file_fetch_workers=4, normalize_path=None, budget_seconds=None):
     """Backfill torrent hashes using path/name scoring and exact file matching."""
     """Backfill torrent hash for mapping rows.
@@ -279,6 +340,14 @@ def scan_backfill_rows(rows, downloader_resolver, list_torrents, list_torrent_fi
                     reason = 'deep_retry_timeout'
                 else:
                     matched_hash, reason = _match_by_filelist(row, downloader, candidates, list_torrent_files, files_cache=files_cache, exact_cache=exact_cache)
+                    if not matched_hash:
+                        size_hash, size_reason = _match_by_folder_size(
+                            row, source_parent, candidates, list_torrent_files, files_cache, downloader,
+                        )
+                        if size_hash:
+                            matched_hash, reason = size_hash, size_reason
+                        elif size_reason.startswith('folder_size_conflict') and reason in {'filelist_no_match', 'missing_basename_or_size'}:
+                            reason = size_reason
 
             if reason == 'deep_retry_timeout':
                 skipped += 1

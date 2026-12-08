@@ -54,9 +54,9 @@
   <div class="job-history-body">
     <div class="job-history-toolbar">
       <div class="btn-group btn-group-sm" role="group" aria-label="按结果筛选历史">
-        <a class="btn btn-outline-secondary {% if job_status_filter == 'all' %}active{% endif %}" hx-get="/partials/jobs?job_status=all" hx-target="#jobsPanel" hx-swap="innerHTML" role="button">全部</a>
-        <a class="btn btn-outline-secondary {% if job_status_filter == 'success' %}active{% endif %}" hx-get="/partials/jobs?job_status=success" hx-target="#jobsPanel" hx-swap="innerHTML" role="button">成功</a>
-        <a class="btn btn-outline-secondary {% if job_status_filter == 'failed' %}active{% endif %}" hx-get="/partials/jobs?job_status=failed" hx-target="#jobsPanel" hx-swap="innerHTML" role="button">失败</a>
+        <button type="button" class="btn btn-outline-secondary {% if job_status_filter == 'all' %}active{% endif %}" hx-get="/partials/jobs?job_status=all" hx-target="#jobsPanel" hx-swap="innerHTML">全部</button>
+        <button type="button" class="btn btn-outline-secondary {% if job_status_filter == 'success' %}active{% endif %}" hx-get="/partials/jobs?job_status=success" hx-target="#jobsPanel" hx-swap="innerHTML">成功</button>
+        <button type="button" class="btn btn-outline-secondary {% if job_status_filter == 'failed' %}active{% endif %}" hx-get="/partials/jobs?job_status=failed" hx-target="#jobsPanel" hx-swap="innerHTML">失败</button>
       </div>
       <form hx-post="/partials/jobs/clear-finished" hx-target="#jobsPanel" hx-swap="innerHTML" hx-confirm="确认清理全部已完成的后台任务记录？运行中的任务不受影响。" class="m-0">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

@@ -217,14 +217,8 @@
                 <td>{{ fmt_dt(s.created_at) }}</td>
                 <td class="wrap-any">{{ s.note or '-' }}</td>
                 <td>
-                  <form class="d-inline js-ajax-form" action="/settings/snapshot/rollback/{{ s.id }}" method="POST" data-refresh-on-success="true" data-confirm="确认回滚到该快照？当前配置将被覆盖。">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <button class="btn btn-sm btn-outline-warning">回滚</button>
-                  </form>
-                  <form class="d-inline js-ajax-form" action="/settings/snapshot/delete/{{ s.id }}" method="POST" data-refresh-on-success="true" data-confirm="确认删除该快照？删除后不可恢复。">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <button class="btn btn-sm btn-outline-danger">删除</button>
-                  </form>
+                  <button type="submit" class="btn btn-sm btn-outline-warning" formaction="/settings/snapshot/rollback/{{ s.id }}" formmethod="post" data-refresh-on-success="true" data-confirm="确认回滚到该快照？当前配置将被覆盖。">回滚</button>
+                  <button type="submit" class="btn btn-sm btn-outline-danger" formaction="/settings/snapshot/delete/{{ s.id }}" formmethod="post" data-refresh-on-success="true" data-confirm="确认删除该快照？删除后不可恢复。">删除</button>
                 </td>
               </tr>
               {% endfor %}

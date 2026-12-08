@@ -22,7 +22,7 @@
             <li><button type="button" class="dropdown-item" onclick="invertCurrentPage('map-check')">反选本页</button></li>
           </ul>
         </div>
-        <span id="mapBulkActions" class="d-flex gap-2 flex-wrap" hidden>
+        <span id="mapBulkActions" class="gap-2 flex-wrap align-items-center" style="display:none">
           <div class="dropdown d-inline-block">
             <button type="button" class="btn btn-sm btn-outline-danger dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">批量操作</button>
             <ul class="dropdown-menu">
@@ -142,7 +142,7 @@
             <li><button type="button" class="dropdown-item" onclick="invertCurrentPage('cache-check')">反选本页</button></li>
           </ul>
         </div>
-        <span id="cacheBulkActions" class="d-flex gap-2 flex-wrap" hidden>
+        <span id="cacheBulkActions" class="gap-2 flex-wrap align-items-center" style="display:none">
           <button type="button" class="btn btn-sm btn-outline-danger" onclick="submitBulkSelection('cacheBulkForm','cache-check','cache_ids','确认批量删除选中的缓存记录？删除后这些源文件可再次硬链接。')">批量删除缓存</button>
         </span>
       </div>

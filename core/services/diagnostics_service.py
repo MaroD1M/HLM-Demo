@@ -248,7 +248,7 @@ def _build_schema_summary(db):
     }
 
 
-def collect_diagnostics(*, db, current_app, get_config, get_release_info, get_running_executions_snapshot, models, panel_view='overview'):
+def collect_diagnostics(*, db, current_app, get_config, get_release_info, get_running_executions_snapshot, models, panel_view='overview', probe_network=False):
     OperationLog = models['OperationLog']
     FileLinkMap = models['FileLinkMap']
     AppConfig = models['AppConfig']
@@ -316,9 +316,11 @@ def collect_diagnostics(*, db, current_app, get_config, get_release_info, get_ru
 
     version_check_enabled = str(get_config('github_version_check_enabled', 'true') or 'true').strip().lower() == 'true'
     github_api_base = (get_config('github_api_base', 'https://api.github.com') or 'https://api.github.com').strip()
-    if version_check_enabled and github_api_base:
+    if version_check_enabled and github_api_base and probe_network:
         ok_probe, probe_detail = _probe_url(github_api_base, timeout=3)
         checks.append({'name': '版本检查地址可达性', 'ok': ok_probe, 'detail': f'{redact_url_credentials(github_api_base)} -> {probe_detail}'})
+    elif version_check_enabled and github_api_base:
+        checks.append({'name': '版本检查地址可达性', 'ok': True, 'detail': '未检测（点击“检测连通性”后再试）'})
     else:
         checks.append({'name': '版本检查地址可达性', 'ok': True, 'detail': '已禁用版本检查或未配置地址'})
 

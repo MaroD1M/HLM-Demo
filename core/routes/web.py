@@ -546,10 +546,14 @@ def init_web_routes(ctx: RouteDeps):
     def dashboard():
         hardlink_tasks = HardlinkTask.query.all()
         delete_tasks = DeleteMonitorTask.query.all()
-        executions = JobExecutionLog.query.order_by(JobExecutionLog.started_at.desc()).limit(10).all()
-        success_runs = JobExecutionLog.query.filter_by(status='success').count()
-        failed_runs = JobExecutionLog.query.filter_by(status='failed').count()
         recent_20 = JobExecutionLog.query.order_by(JobExecutionLog.started_at.desc()).limit(20).all()
+        executions = recent_20[:10]
+        status_counts = dict(
+            db.session.query(JobExecutionLog.status, db.func.count(JobExecutionLog.id))
+            .group_by(JobExecutionLog.status).all()
+        )
+        success_runs = int(status_counts.get('success', 0) or 0)
+        failed_runs = int(status_counts.get('failed', 0) or 0)
         finished_20 = [e for e in recent_20 if e.status in {'success', 'failed'}]
         success_20 = len([e for e in finished_20 if e.status == 'success'])
         fail_20 = len([e for e in finished_20 if e.status == 'failed'])
@@ -2083,11 +2087,15 @@ def init_web_routes(ctx: RouteDeps):
         panel_view = (request.args.get('panel_view') or 'overview').strip().lower()
         if panel_view not in {'overview', 'backfill'}:
             panel_view = 'overview'
+        def _diagnostics_release_info(*args, **kwargs):
+            kwargs['allow_network'] = False
+            return get_release_info(*args, **kwargs)
+
         payload = collect_diagnostics(
             db=db,
             current_app=current_app,
             get_config=get_config,
-            get_release_info=get_release_info,
+            get_release_info=_diagnostics_release_info,
             get_running_executions_snapshot=get_running_executions_snapshot,
             models={
                 'OperationLog': OperationLog,
@@ -2102,6 +2110,7 @@ def init_web_routes(ctx: RouteDeps):
                 'CronJob': CronJob,
             },
             panel_view=panel_view,
+            probe_network=(request.args.get('probe') == '1'),
         )
         return render_template('diagnostics.html', **payload)
 

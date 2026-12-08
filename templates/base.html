@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}Hardlink Manager{% endblock %}</title>
   <script>(function(){try{var t=localStorage.getItem("hlm-theme");if(t){document.documentElement.dataset.theme=t;}}catch(e){}})();</script>
-  <link href="/static/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
-  <link href="/static/vendor/fontawesome/css/all.min.css" rel="stylesheet">
-  <link href="/static/css/tokens.css" rel="stylesheet">
-  <link href="/static/css/fonts.css" rel="stylesheet">
-  <link href="/static/css/shell.css" rel="stylesheet">
-  <link href="/static/css/app.css" rel="stylesheet">
-  <link href="/static/css/page_features.css" rel="stylesheet">
-  <link href="/static/css/dark.css" rel="stylesheet">
-  <link rel="icon" href="/static/favicon.ico" sizes="any">
+  <link href="/static/vendor/bootstrap/bootstrap.min.css?v={{ app_version }}" rel="stylesheet">
+  <link href="/static/vendor/fontawesome/css/all.min.css?v={{ app_version }}" rel="stylesheet">
+  <link href="/static/css/tokens.css?v={{ app_version }}" rel="stylesheet">
+  <link href="/static/css/fonts.css?v={{ app_version }}" rel="stylesheet">
+  <link href="/static/css/shell.css?v={{ app_version }}" rel="stylesheet">
+  <link href="/static/css/app.css?v={{ app_version }}" rel="stylesheet">
+  <link href="/static/css/page_features.css?v={{ app_version }}" rel="stylesheet">
+  <link href="/static/css/dark.css?v={{ app_version }}" rel="stylesheet">
+  <link rel="icon" href="/static/favicon.ico?v={{ app_version }}" sizes="any">
   
 </head>
 <body>
@@ -89,8 +89,8 @@
     </div>
   </div>
 </div>
-<script src="/static/vendor/bootstrap/bootstrap.bundle.min.js"></script>
-<script src="/static/vendor/htmx/htmx.min.js" defer></script>
+<script src="/static/vendor/bootstrap/bootstrap.bundle.min.js?v={{ app_version }}"></script>
+<script src="/static/vendor/htmx/htmx.min.js?v={{ app_version }}" defer></script>
 
 <script>
 
@@ -206,6 +206,14 @@ document.addEventListener('submit', (e)=>{
   });
 }, true);
 
+document.body.addEventListener('htmx:confirm', function(evt){
+  if(!evt.detail || !evt.detail.question) return;
+  evt.preventDefault();
+  window.HLMConfirm(evt.detail.question).then(function(ok){
+    if(ok && typeof evt.detail.issueRequest === 'function') evt.detail.issueRequest(true);
+  });
+});
+
 window.HLMAjax={
   withState(action){
     try{
@@ -225,7 +233,7 @@ window.HLMAjax={
     document.body.classList.remove('modal-open');
     document.body.style.removeProperty('padding-right');
     document.querySelectorAll('.modal form.js-ajax-form').forEach((f)=>{ if(f.hasAttribute('data-keep-values')) return; try{f.reset&&f.reset();}catch(_){}});
-    window.HLMAjax.bind();window.HLMAjax.bindFilters&&window.HLMAjax.bindFilters();if(window.bindCronPreview) window.bindCronPreview();if(window.initCronEditModal) window.initCronEditModal();if(window.bindMappingPanel) window.bindMappingPanel();if(window.bindLogMsgToggles) window.bindLogMsgToggles();if(window.HLMHelpToggleBind) window.HLMHelpToggleBind();if(window.HLMCopyBind) window.HLMCopyBind();if(window.HLMInitTooltips) window.HLMInitTooltips();
+    window.HLMAjax.bind();window.HLMAjax.bindFilters&&window.HLMAjax.bindFilters();if(window.HLMProcessStatus) window.HLMProcessStatus.reapply();if(window.bindCronPreview) window.bindCronPreview();if(window.initCronEditModal) window.initCronEditModal();if(window.bindMappingPanel) window.bindMappingPanel();if(window.bindLogMsgToggles) window.bindLogMsgToggles();if(window.HLMHelpToggleBind) window.HLMHelpToggleBind();if(window.HLMCopyBind) window.HLMCopyBind();if(window.HLMInitTooltips) window.HLMInitTooltips();
     return true;
   },
   refreshPanel(targetId){
@@ -388,6 +396,7 @@ window.HLMAjax.bindFilters=function(){
           try{ window.history.replaceState(null,'',nextUrl); }catch(_){ }
           window.HLMAjax.bind();
           window.HLMAjax.bindFilters();
+          if(window.HLMProcessStatus) window.HLMProcessStatus.reapply();
           if(window.bindCronPreview) window.bindCronPreview();
           if(window.initCronEditModal) window.initCronEditModal();
           if(window.bindMappingPanel) window.bindMappingPanel();if(window.bindLogMsgToggles) window.bindLogMsgToggles();if(window.HLMHelpToggleBind) window.HLMHelpToggleBind();if(window.HLMCopyBind) window.HLMCopyBind();if(window.HLMInitTooltips) window.HLMInitTooltips();
@@ -406,75 +415,103 @@ window.HLMTheme={
 };
 window.HLMProcessStatus={
   _timer:null,
+  _last:null,
+  _hasTargets(){
+    return !!document.querySelector('[data-process-badge], [data-process-meta], [data-process-control]');
+  },
+  _apply(data){
+    const embedded=!!data.embedded;
+    const apply=(name,info)=>{
+      const badge=document.querySelector(`[data-process-badge="${name}"]`);
+      if(badge){
+        let text='检查中', cls='text-bg-secondary';
+        if(info.desired==='stopped'){ text='已停止'; cls='text-bg-secondary'; }
+        else if(info.online){ text='在线'; cls='text-bg-success'; }
+        else if(['starting','stopping'].includes(info.manager_state)){ text=info.manager_state==='starting'?'启动中':'停止中'; cls='text-bg-warning'; }
+        else { text='离线'; cls='text-bg-danger'; }
+        badge.textContent=text;
+        badge.classList.remove('text-bg-success','text-bg-secondary','text-bg-danger','text-bg-warning');
+        badge.classList.add(cls);
+        badge.title=`${name} ${info.desired} / ${info.manager_state}`;
+      }
+      document.querySelectorAll(`[data-process-meta="${name}"]`).forEach((el)=>{
+        const age=info.age_seconds===null?'-':`${info.age_seconds}s`;
+        const pid=info.pid||'-';
+        const err=info.manager_error?` | 错误：${info.manager_error}`:'';
+        el.textContent=`最后心跳 ${age} 前 | PID ${pid} | 状态 ${info.manager_state}${err}`;
+      });
+      document.querySelectorAll(`[data-process-control="${name}"]`).forEach((el)=>{
+        const external=info.manager_state==='external';
+        el.disabled=!embedded||external;
+        el.title=!embedded?'当前为外部服务模式，请使用 Compose 管理':(external?'检测到外部服务进程，请使用 Compose 管理':'');
+      });
+    };
+    apply('worker', data.worker||{});
+    apply('scheduler', data.scheduler||{});
+    const workerOnline=!!(data.worker&&data.worker.online&&data.worker.desired!=='stopped');
+    document.querySelectorAll('[data-process-requires="worker"]').forEach((el)=>{
+      el.disabled=!workerOnline;
+      el.title=workerOnline?'':'Worker 离线或已停止，无法批量重试';
+    });
+  },
+  reapply(){
+    if(this._last) this._apply(this._last);
+    else this.refresh();
+  },
   refresh(){
     if(document.hidden) return;
-    if(!document.querySelector('[data-process-badge], [data-process-meta], [data-process-control]')) return;
+    if(!this._hasTargets()) return;
     fetch('/api/runtime/processes',{headers:{'X-Requested-With':'XMLHttpRequest'}})
       .then((res)=>res.ok?res.json():null)
       .then((data)=>{
         if(!data||!data.ok) return;
-        const embedded=!!data.embedded;
-        const apply=(name,info)=>{
-          const badge=document.querySelector(`[data-process-badge="${name}"]`);
-          if(badge){
-            let text='检查中', cls='text-bg-secondary';
-            if(info.desired==='stopped'){ text='已停止'; cls='text-bg-secondary'; }
-            else if(info.online){ text='在线'; cls='text-bg-success'; }
-            else if(['starting','stopping'].includes(info.manager_state)){ text=info.manager_state==='starting'?'启动中':'停止中'; cls='text-bg-warning'; }
-            else { text='离线'; cls='text-bg-danger'; }
-            badge.textContent=text;
-            badge.classList.remove('text-bg-success','text-bg-secondary','text-bg-danger','text-bg-warning');
-            badge.classList.add(cls);
-            badge.title=`${name} ${info.desired} / ${info.manager_state}`;
-          }
-          document.querySelectorAll(`[data-process-meta="${name}"]`).forEach((el)=>{
-            const age=info.age_seconds===null?'-':`${info.age_seconds}s`;
-            const pid=info.pid||'-';
-            const err=info.manager_error?` | 错误：${info.manager_error}`:'';
-            el.textContent=`最后心跳 ${age} 前 | PID ${pid} | 状态 ${info.manager_state}${err}`;
-          });
-          document.querySelectorAll(`[data-process-control="${name}"]`).forEach((el)=>{
-            const external=info.manager_state==='external';
-            el.disabled=!embedded||external;
-            el.title=!embedded?'当前为外部服务模式，请使用 Compose 管理':(external?'检测到外部服务进程，请使用 Compose 管理':'');
-          });
-        };
-        apply('worker', data.worker||{});
-        apply('scheduler', data.scheduler||{});
-        const workerOnline=!!(data.worker&&data.worker.online&&data.worker.desired!=='stopped');
-        document.querySelectorAll('[data-process-requires="worker"]').forEach((el)=>{
-          el.disabled=!workerOnline;
-          el.title=workerOnline?'':'Worker 离线或已停止，无法批量重试';
-        });
+        this._last=data;
+        this._apply(data);
       })
       .catch(()=>{});
   },
   start(){
     this.refresh();
-    if(!this._timer) this._timer=window.setInterval(()=>this.refresh(),10000);
+    // 仅设置页（有控制/心跳信息）持续轮询；其它页面只取一次并按缓存复用。
+    const needsLive=!!document.querySelector('[data-process-control], [data-process-meta]');
+    if(needsLive && !this._timer) this._timer=window.setInterval(()=>this.refresh(),15000);
   }
 };
 window.HLMVersion={
+  _key:'hlm-version-cache',
+  _ttl:10*60*1000,
+  _apply(release){
+    if(!release) return;
+    const dot=document.getElementById('versionUpdateDot');
+    if(dot){
+      dot.classList.toggle('d-none',!release.has_update);
+      if(release.has_update) dot.title=`发现新版本 ${release.remote_version}`;
+    }
+    if(release.has_update){
+      const key=`hlm-update-notified:${release.remote_version}`;
+      try{
+        if(!sessionStorage.getItem(key)){
+          sessionStorage.setItem(key,'1');
+          window.HLMNotice && window.HLMNotice(`发现新版本 ${release.local_version} → ${release.remote_version}，可在“安全与版本”查看`,'warning');
+        }
+      }catch(_){}
+    }
+  },
   refresh(){
+    try{
+      const cached=JSON.parse(sessionStorage.getItem(this._key)||'null');
+      if(cached && cached.release && (Date.now()-cached.at) < this._ttl){
+        this._apply(cached.release);
+        return;
+      }
+    }catch(_){}
     fetch('/api/version',{headers:{'X-Requested-With':'XMLHttpRequest'}})
       .then((res)=>res.ok?res.json():null)
       .then((data)=>{
         const release=data&&data.release;
         if(!release) return;
-        const dot=document.getElementById('versionUpdateDot');
-        if(dot){
-          dot.classList.toggle('d-none',!release.has_update);
-          if(release.has_update) dot.title=`发现新版本 ${release.remote_version}`;
-        }
-        if(release.has_update){
-          const key=`hlm-update-notified:${release.remote_version}`;
-          try{
-            if(!sessionStorage.getItem(key)){
-              sessionStorage.setItem(key,'1');
-              window.HLMNotice && window.HLMNotice(`发现新版本 ${release.local_version} → ${release.remote_version}，可在“安全与版本”查看`,'warning');
-            }
-          }catch(_){}
-        }
+        this._apply(release);
+        try{ sessionStorage.setItem(this._key, JSON.stringify({at:Date.now(), release})); }catch(_){}
       })
       .catch(()=>{});
   }

@@ -15,7 +15,7 @@
   </div>
   <details class="mapping-danger-zone">
     <summary class="section-muted small"><i class="fa-solid fa-triangle-exclamation me-1"></i>危险操作：清理记录（只删除数据库记录，不删除真实文件）</summary>
-    <form action="/mapping/link/clear" method="POST" class="js-ajax-form d-flex gap-2 flex-wrap align-items-center mt-2" data-target="mappingPanel">
+    <form action="/mapping/link/clear" method="POST" class="js-ajax-form d-flex gap-2 flex-wrap align-items-center mt-2" data-target="mappingPanel" data-confirm="确认清理全部映射记录？仅删除数据库映射，不删除真实文件。">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {% if settings_passphrase_required %}<input class="form-control form-control-sm" style="width:160px" type="password" name="critical_passphrase" placeholder="关键口令" aria-label="关键操作口令">{% endif %}
       <button class="btn btn-sm btn-outline-warning" type="submit" formaction="/mapping/link/clear" formmethod="post" data-confirm="确认清空全部映射记录？仅删除数据库映射，不删除真实文件。" data-bs-toggle="tooltip" title="仅清理文件映射记录，不删除真实文件">清空全部映射</button>
@@ -89,9 +89,9 @@ window.updateSelectionTips = function(){
   if(mapTip) mapTip.textContent=window.mappingSelectionScope==='filtered'?`已选全部筛选结果 ${mapTotal} 条`:`已选本页 ${mapCount} 项`;
   if(cacheTip) cacheTip.textContent=window.cacheSelectionScope==='filtered'?`已选全部筛选结果 ${cacheTotal} 条`:`已选本页 ${cacheCount} 项`;
   const mapBulk=document.getElementById('mapBulkActions');
-  if(mapBulk) mapBulk.hidden = !(mapCount>0 || window.mappingSelectionScope==='filtered');
+  if(mapBulk) mapBulk.style.display = (mapCount>0 || window.mappingSelectionScope==='filtered') ? 'inline-flex' : 'none';
   const cacheBulk=document.getElementById('cacheBulkActions');
-  if(cacheBulk) cacheBulk.hidden = !(cacheCount>0 || window.cacheSelectionScope==='filtered');
+  if(cacheBulk) cacheBulk.style.display = (cacheCount>0 || window.cacheSelectionScope==='filtered') ? 'inline-flex' : 'none';
 };
 window.selectAllCurrentPage = function(cls){
   if(cls==='map-check') window.mappingSelectionScope='page';

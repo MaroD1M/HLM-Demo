@@ -105,7 +105,7 @@
               </div>
               <div class="col-12" id="editTargetWrap{{ j.id }}">
                 <label class="form-label" id="editTargetLabel{{ j.id }}">关联任务</label>
-                <select class="form-select" name="target_id" id="editTargetId{{ j.id }}"></select>
+                <select class="form-select" name="target_id" id="editTargetId{{ j.id }}" data-current="{{ j.target_id or '' }}"></select>
               </div>
             </div>
           </div>
@@ -172,25 +172,15 @@ window.initCronEditModal = function(){
     el.dataset.bound='1';
     const id=el.getAttribute('data-edit-id');
     el.addEventListener('change', ()=>window.updateCronEditTargetField(id));
+    window.updateCronEditTargetField(id);
   });
-
-  {% for j in jobs %}
-  (function(){
-    const select=document.getElementById('editTargetId{{ j.id }}');
-    if(select){ select.setAttribute('data-current','{{ j.target_id or "" }}'); }
-    window.updateCronEditTargetField('{{ j.id }}');
-
-    const modal=document.getElementById('editCronModal{{ j.id }}');
-    if(modal){
-      modal.addEventListener('show.bs.modal', ()=>{
-        const s=document.getElementById('editTargetId{{ j.id }}');
-        if(s){ s.setAttribute('data-current','{{ j.target_id or "" }}'); }
-        window.updateCronEditTargetField('{{ j.id }}');
-      });
-    }
-  })();
-  {% endfor %}
+  document.querySelectorAll('.modal').forEach((modal)=>{
+    if(!modal.id || modal.id.indexOf('editCronModal')!==0 || modal.dataset.targetBound==='1') return;
+    modal.dataset.targetBound='1';
+    modal.addEventListener('show.bs.modal', ()=>{
+      window.updateCronEditTargetField(modal.id.replace('editCronModal',''));
+    });
+  });
 };
-
 window.addEventListener('DOMContentLoaded', window.initCronEditModal);
 </script>

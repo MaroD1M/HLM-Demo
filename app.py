@@ -31,7 +31,8 @@ except ImportError:
 
 import requests
 from sqlalchemy import event
-from flask import Flask, g, request, session, abort, redirect, url_for, render_template, flash, jsonify
+from flask import Flask, g, request, session, abort, redirect, url_for, render_template, flash, jsonify, has_request_context
+from flask_compress import Compress
 from werkzeug.security import check_password_hash, generate_password_hash
 from core.services.backfill_service import scan_backfill_rows
 from core.services.search_utils import escape_like
@@ -124,6 +125,12 @@ def install_sqlite_pragmas():
             cursor.execute('PRAGMA synchronous=NORMAL')
             cursor.execute('PRAGMA busy_timeout=5000')
             cursor.execute('PRAGMA foreign_keys=ON')
+            cursor.execute('PRAGMA cache_size=-16000')
+            cursor.execute('PRAGMA temp_store=MEMORY')
+            try:
+                cursor.execute('PRAGMA mmap_size=134217728')
+            except Exception:
+                pass
         finally:
             cursor.close()
 
@@ -239,6 +246,13 @@ app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 app.config['SESSION_COOKIE_SECURE'] = str(os.environ.get('SESSION_COOKIE_SECURE', 'false')).lower() == 'true'
 app.config['TRUST_PROXY_HEADERS'] = str(os.environ.get('TRUST_PROXY_HEADERS', 'false')).lower() == 'true'
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
+app.config['SEND_FILE_MAX_AGE_DEFAULT'] = timedelta(seconds=_env_int('HLM_STATIC_MAX_AGE_SECONDS', 86400, 0))
+app.config['COMPRESS_MIN_SIZE'] = 800
+# gzip is implemented for streaming responses; enable it for static assets too.
+app.config['COMPRESS_ALGORITHM_STREAMING'] = ['gzip'] + [
+    alg for alg in (app.config.get('COMPRESS_ALGORITHM_STREAMING') or []) if alg != 'gzip'
+]
+Compress(app)
 app.config['ALLOW_NO_AUTH'] = str(os.environ.get('HLM_ALLOW_NO_AUTH', 'false')).lower() == 'true'
 app.config['WORKER_MODE'] = str(os.environ.get('HLM_WORKER', 'false')).lower() == 'true'
 app.config['DISABLE_SCHEDULER'] = str(os.environ.get('HLM_DISABLE_SCHEDULER', 'false')).lower() == 'true'
@@ -470,10 +484,17 @@ def _db_admin_user(username=None):
 def _auth_configured():
     if _env_auth_configured():
         return True
+    if has_request_context():
+        cached = getattr(g, '_auth_configured_cache', None)
+        if cached is not None:
+            return cached
     try:
-        return _db_admin_user() is not None
+        result = _db_admin_user() is not None
     except Exception:
-        return False
+        result = False
+    if has_request_context():
+        g._auth_configured_cache = result
+    return result
 
 
 def _auth_enabled():
@@ -953,9 +974,31 @@ def _encrypt_config_value(key, value):
     return Downloader._encrypt_text(text)
 
 
+def _request_config_map():
+    """Load all config rows once per HTTP request to avoid repeated queries."""
+    if not has_request_context():
+        return None
+    config_map = getattr(g, '_config_map', None)
+    if config_map is None:
+        config_map = {row.key: row.value for row in AppConfig.query.all()}
+        g._config_map = config_map
+        g._config_decrypted = {}
+    return config_map
+
+
 def get_config(key, default=None):
-    config = AppConfig.query.filter_by(key=key).first()
-    return _decrypt_config_value(key, config.value) if config else default
+    config_map = _request_config_map()
+    if config_map is None:
+        config = AppConfig.query.filter_by(key=key).first()
+        return _decrypt_config_value(key, config.value) if config else default
+    decrypted = g._config_decrypted
+    if key in decrypted:
+        return decrypted[key]
+    if key not in config_map:
+        return default
+    value = _decrypt_config_value(key, config_map[key])
+    decrypted[key] = value
+    return value
 
 
 def set_config(key, value, description=None, commit=True):
@@ -969,6 +1012,11 @@ def set_config(key, value, description=None, commit=True):
         db.session.add(AppConfig(key=key, value=stored_value, description=description))
     if commit:
         db.session.commit()
+    if has_request_context():
+        if getattr(g, '_config_map', None) is not None:
+            g._config_map[key] = stored_value
+        if getattr(g, '_config_decrypted', None) is not None:
+            g._config_decrypted[key] = value
 
 
 def build_config_snapshot_payload(label='snapshot', note='', created_by=''):

@@ -9,11 +9,11 @@
 </div>
 <style>
   .kpi-card { min-height: 132px; }
-  .kpi-title { font-size: .92rem; color: #6c757d; }
+  .kpi-title { font-size: .92rem; color: var(--muted); }
   .kpi-value { font-size: 1.65rem; line-height: 1.1; margin-bottom: .25rem; }
-  .kpi-sub { font-size: .82rem; color: #6c757d; }
+  .kpi-sub { font-size: .82rem; color: var(--muted); }
   .fail-top-list a { text-decoration: none; }
-  .fail-top-list .row-item { padding: .2rem 0; border-bottom: 1px dashed rgba(0,0,0,.06); }
+  .fail-top-list .row-item { padding: .2rem 0; border-bottom: 1px dashed var(--line); }
   .fail-top-list .row-item:last-child { border-bottom: 0; }
 </style>
 {% if total_tasks == 0 %}
@@ -60,7 +60,7 @@
       </div>
     </details>
   </div>
-  <div class="col-12"><div class="card p-3 border-{{ 'warning' if pending_is_warn else 'success' }}"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><div><div class="muted">待判定来源健康</div><div class="h5 mb-0">{{ pending_count }} / 阈值 {{ pending_warn_threshold }} {% if pending_is_warn %}<span class="badge text-bg-warning">超出阈值</span>{% else %}<span class="badge text-bg-success">正常</span>{% endif %}</div><div class="small text-muted">最近事件：{% if latest_pending_event %}{{ fmt_dt(latest_pending_event.created_at) }}{% else %}暂无{% endif %}</div><div class="small text-muted">上方数量来自映射记录，下方事件来自操作日志，统计口径不同。</div></div><div class="d-flex gap-2 flex-wrap"><a class="btn btn-sm btn-outline-primary" href="/mapping?source_type=pending">查看待判定映射</a><a class="btn btn-sm btn-outline-warning" href="/logs?op=delete_pending_source">查看待判定事件日志</a><a class="btn btn-sm btn-outline-secondary" href="/diagnostics">系统诊断</a></div></div></div></div>
+  <div class="col-12"><div class="card p-3 border-{{ 'warning' if pending_is_warn else 'success' }}"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><div><div class="muted">待判定来源健康</div><div class="h5 mb-0">{{ pending_count }} / 阈值 {{ pending_warn_threshold }} {% if pending_is_warn %}<span class="badge text-bg-warning">超出阈值</span>{% else %}<span class="badge text-bg-success">正常</span>{% endif %}</div><div class="small text-muted">最近事件：{% if latest_pending_event %}{{ fmt_dt(latest_pending_event.created_at) }}{% else %}暂无{% endif %}</div></div><div class="d-flex gap-2 flex-wrap"><a class="btn btn-sm btn-outline-primary" href="/mapping?source_type=pending">查看待判定映射</a><a class="btn btn-sm btn-outline-warning" href="/logs?op=delete_pending_source">查看待判定事件日志</a><a class="btn btn-sm btn-outline-secondary" href="/diagnostics">系统诊断</a></div></div></div></div>
 </div>
 <div class="section-card mb-3">
   <div class="section-title mb-2">后台任务<i class="fa-solid fa-circle-info hint-icon" data-bs-toggle="tooltip" title="进行中的任务会优先显示；成功/失败历史默认折叠，可展开查看或清理，不会影响运行中的任务。"></i></div>

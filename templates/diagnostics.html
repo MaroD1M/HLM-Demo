@@ -41,7 +41,7 @@
 {% if (panel_view or 'overview') == 'overview' %}
 <div class="section-stack">
   <div class="section-card mb-3">
-    <div class="section-title mb-2">环境检查</div>
+    <div class="d-flex justify-content-between align-items-center mb-2"><div class="section-title">环境检查</div><a class="btn btn-sm btn-outline-secondary" href="/diagnostics?panel_view={{ panel_view or 'overview' }}&probe=1">检测连通性</a></div>
     <div class="table-responsive table-shell">
       <table class="table table-grid">
         <thead><tr><th>检查项</th><th>状态</th><th>详情</th></tr></thead>

@@ -272,3 +272,42 @@ def test_create_hardlink_accepts_extensionless_video_by_magic(tmp_path):
         app_module.HardlinkCache.query.filter_by(source_path=str(video)).delete(synchronize_session=False)
         app_module.HardlinkTask.query.filter_by(id=task_id).delete(synchronize_session=False)
         app_module.db.session.commit()
+
+
+def test_folder_size_fallback_matches_renamed_files():
+    from core.services.backfill_service import _match_by_folder_size
+
+    class Row:
+        source_path = '/downloads/Show A/1.mp4'
+        file_size = 100
+
+    candidates = [{'hash': 'AAA', 'name': 'Show A', 'save_path': '/downloads', 'content_path': '/downloads/Show A'}]
+    files_cache = {'AAA': [{'name': 'renamed-a.mp4', 'size': 100}, {'name': 'renamed-b.mp4', 'size': 200}]}
+    matched, reason = _match_by_folder_size(Row(), '/downloads/Show A', candidates, lambda d, h: None, files_cache)
+    assert matched == 'AAA'
+    assert reason == 'folder_size_match'
+
+
+def test_folder_size_fallback_skips_conflicts_and_unrelated():
+    from core.services.backfill_service import _match_by_folder_size
+
+    class Row:
+        source_path = '/downloads/Show A/1.mp4'
+        file_size = 100
+
+    conflict_candidates = [
+        {'hash': 'AAA', 'name': 'Show A', 'save_path': '/downloads', 'content_path': '/downloads/Show A'},
+        {'hash': 'BBB', 'name': 'Show A', 'save_path': '/downloads', 'content_path': '/downloads/Show A'},
+    ]
+    files_cache = {
+        'AAA': [{'name': 'a.mp4', 'size': 100}],
+        'BBB': [{'name': 'b.mp4', 'size': 100}],
+    }
+    matched, reason = _match_by_folder_size(Row(), '/downloads/Show A', conflict_candidates, lambda d, h: None, files_cache)
+    assert matched is None
+    assert reason.startswith('folder_size_conflict')
+
+    unrelated = [{'hash': 'CCC', 'name': 'Other Show', 'save_path': '/downloads', 'content_path': '/downloads/Other Show'}]
+    matched, reason = _match_by_folder_size(Row(), '/downloads/Show A', unrelated, lambda d, h: None, {'CCC': [{'name': 'x.mp4', 'size': 100}]})
+    assert matched is None
+    assert reason == 'folder_size_no_match'
