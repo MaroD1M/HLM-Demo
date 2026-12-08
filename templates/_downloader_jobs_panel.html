@@ -33,14 +33,14 @@
         <td class="col-actions">
           <div class="list-actions">
             <form class="d-inline js-ajax-form" action="/downloader/test/{{ d.id }}" method="POST" data-target="downloaderJobsPanel"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-sm btn-outline-primary">测试</button></form>
-            <button class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#editDownloaderModal{{ d.id }}">修改</button>
+            <button class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#editDownloaderModal{{ d.id }}">编辑</button>
             <form class="d-inline js-ajax-form" action="/downloader/toggle/{{ d.id }}" method="POST" data-target="downloaderJobsPanel"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-sm btn-outline-warning">{{ '禁用' if d.enabled else '启用' }}</button></form>
             <form class="d-inline js-ajax-form" action="/downloader/delete/{{ d.id }}" method="POST" data-target="downloaderJobsPanel" data-confirm="确认删除该下载器？删除后不可恢复。"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-sm btn-outline-danger">删除</button></form>
           </div>
         </td>
       </tr>
     {% else %}
-      <tr><td colspan="7"><div class="empty-state"><i class="fa-regular fa-folder-open"></i>暂无下载器，请先新增并测试连接。</div></td></tr>
+      <tr><td colspan="7"><div class="empty-state"><i class="fa-regular fa-folder-open"></i>暂无下载器，请先新建并测试连接。<div class="mt-2"><button class="btn btn-sm btn-brand" type="button" data-bs-toggle="modal" data-bs-target="#addDownloaderModal">新建下载器</button></div></div></td></tr>
     {% endfor %}
     </tbody>
     </table>
@@ -53,13 +53,12 @@
     <div class="modal-content">
       <form class="js-ajax-form" data-target="downloaderJobsPanel" action="/downloader/update/{{ d.id }}" method="POST">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <div class="modal-header"><h5 class="modal-title">修改下载器：{{ d.name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-header"><h5 class="modal-title">编辑下载器：{{ d.name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
         <div class="modal-body">
           <div class="section-card mb-3">
             <div class="section-title mb-2">基础信息</div>
             <div class="row g-3">
               <div class="col-md-6"><label class="form-label">名称</label><input class="form-control" name="name" value="{{ d.name }}" required></div>
-              <div class="col-md-6"><label class="form-label">类型</label><select class="form-select" name="type"><option value="qbittorrent" {% if d.type=='qbittorrent' %}selected{% endif %}>qBittorrent</option></select></div>
             </div>
           </div>
           <div class="section-card">
@@ -75,7 +74,7 @@
             </div>
           </div>
         </div>
-        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button><button type="submit" class="btn btn-brand">保存修改</button></div>
+        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button><button type="submit" class="btn btn-brand">保存</button></div>
       </form>
     </div>
   </div>

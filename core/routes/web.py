@@ -11,6 +11,7 @@ from datetime import datetime, UTC
 from flask import Blueprint, render_template, request, redirect, flash, jsonify, Response, current_app, session
 from core.deps import RouteDeps
 from core.services.audit_service import build_kv_message, redact_url_credentials, summarize_changed_keys
+from core.constants import DEFAULT_EXCLUDE_DIRS, DEFAULT_EXTENSIONS
 from core.services.backup_service import restore_sqlite_backup, verify_backup_integrity
 from core.services.diagnostics_service import build_support_bundle, collect_diagnostics
 from core.services.config_service import (
@@ -22,6 +23,8 @@ from core.services.config_service import (
 )
 from core.services.operation_guard_service import build_operation_preview, run_preflight_checks
 from core.services.webhook_service import dispatch_webhook
+from core.services.pagination import parse_page_params, paginate_query
+from core.services.search_utils import contains_pattern
 
 web_bp = Blueprint('web_bp', __name__)
 
@@ -307,12 +310,36 @@ def init_web_routes(ctx: RouteDeps):
 
 
     def _hardlink_payload():
+        q = (request.args.get('q') or '').strip()
+        enabled = (request.args.get('enabled') or 'all').strip().lower()
+        if enabled not in {'all', 'enabled', 'disabled'}:
+            enabled = 'all'
+
+        params = parse_page_params(request.args)
+
+        query = HardlinkTask.query.order_by(HardlinkTask.id.desc())
+        if q:
+            query = query.filter(HardlinkTask.name.ilike(contains_pattern(q), escape='\\'))
+        if enabled == 'enabled':
+            query = query.filter(HardlinkTask.enabled.is_(True))
+        elif enabled == 'disabled':
+            query = query.filter(HardlinkTask.enabled.isnot(True))
+
+        tasks, total_count, total_pages, page = paginate_query(query, params['page'], params['per_page'])
+
         return {
-            'tasks': HardlinkTask.query.all(),
+            'tasks': tasks,
             'downloaders': Downloader.query.all(),
             'notifiers': Notifier.query.all(),
-            'default_extensions': get_config('default_extensions', '.mkv,.mp4,.avi,.mov,.wmv,.flv'),
-            'default_exclude_dirs': get_config('default_exclude_dirs', 'sample,subs'),
+            'default_extensions': get_config('default_extensions', DEFAULT_EXTENSIONS),
+            'default_exclude_dirs': get_config('default_exclude_dirs', DEFAULT_EXCLUDE_DIRS),
+            'q': q,
+            'enabled': enabled,
+            'page': page,
+            'per_page': params['per_page'],
+            'per_page_options': params['per_page_options'],
+            'total_pages': total_pages,
+            'total_count': total_count,
         }
 
 
@@ -364,24 +391,35 @@ def init_web_routes(ctx: RouteDeps):
     def _delete_payload():
         pending_q = (request.args.get('pending_q') or '').strip()
         pending_match = (request.args.get('pending_match') or 'all').strip()
+        params = parse_page_params(request.args)
+
         pending_actions_q = DeletePendingAction.query.filter_by(status='pending')
         if pending_q:
-            like = f"%{pending_q}%"
+            like = contains_pattern(pending_q)
             pending_actions_q = pending_actions_q.filter(
-                (DeletePendingAction.deleted_path.like(like)) |
-                (DeletePendingAction.torrent_hash.like(like)) |
-                (DeletePendingAction.reason.like(like))
+                (DeletePendingAction.deleted_path.like(like, escape='\\')) |
+                (DeletePendingAction.torrent_hash.like(like, escape='\\')) |
+                (DeletePendingAction.reason.like(like, escape='\\'))
             )
         if pending_match != 'all':
             pending_actions_q = pending_actions_q.filter(DeletePendingAction.match_by == pending_match)
 
-        pending_actions = pending_actions_q.order_by(DeletePendingAction.created_at.desc()).limit(200).all()
+        pending_actions, pending_total_count, pending_total_pages, pending_page = paginate_query(
+            pending_actions_q.order_by(DeletePendingAction.created_at.desc()),
+            params['page'],
+            params['per_page'],
+        )
         return {
             'downloaders': Downloader.query.all(),
             'notifiers': Notifier.query.all(),
             'pending_actions': pending_actions,
             'pending_q': pending_q,
             'pending_match': pending_match,
+            'pending_total_count': pending_total_count,
+            'pending_page': pending_page,
+            'pending_total_pages': pending_total_pages,
+            'pending_per_page': params['per_page'],
+            'pending_per_page_options': params['per_page_options'],
         }
 
     def _downloader_payload():
@@ -449,13 +487,50 @@ def init_web_routes(ctx: RouteDeps):
         'backfill_single': '单条映射回填',
         'backup': '数据库备份',
     }
+    JOB_SOURCE_LABELS = {
+        'manual': '手动',
+        'web': '页面',
+        'cron': '定时',
+        'system': '系统',
+    }
+    JOB_ACTIVE_STATUS = ('queued', 'running')
+    JOB_FINISHED_STATUS = ('success', 'failed', 'cancelled')
 
     def _jobs_payload():
-        jobs = JobQueue.query.order_by(JobQueue.id.desc()).limit(20).all()
-        return {'jobs': jobs, 'job_type_labels': JOB_TYPE_LABELS}
+        status_filter = (request.args.get('job_status') or 'all').strip()
+        if status_filter not in JOB_FINISHED_STATUS:
+            status_filter = 'all'
+        active_jobs = JobQueue.query.filter(
+            JobQueue.status.in_(JOB_ACTIVE_STATUS),
+        ).order_by(JobQueue.priority.desc(), JobQueue.id.asc()).all()
+        finished_query = JobQueue.query.filter(JobQueue.status.in_(JOB_FINISHED_STATUS))
+        if status_filter != 'all':
+            finished_query = finished_query.filter(JobQueue.status == status_filter)
+        finished_jobs = finished_query.order_by(JobQueue.id.desc()).limit(10).all()
+        return {
+            'jobs': active_jobs,
+            'active_jobs': active_jobs,
+            'finished_jobs': finished_jobs,
+            'finished_total': JobQueue.query.filter(JobQueue.status.in_(JOB_FINISHED_STATUS)).count(),
+            'job_counts': {
+                'queued': JobQueue.query.filter_by(status='queued').count(),
+                'running': JobQueue.query.filter_by(status='running').count(),
+            },
+            'job_status_filter': status_filter,
+            'job_type_labels': JOB_TYPE_LABELS,
+            'job_source_labels': JOB_SOURCE_LABELS,
+        }
 
     @web_bp.route('/partials/jobs')
     def jobs_partial():
+        return render_template('_jobs_panel.html', **_jobs_payload())
+
+    @web_bp.route('/partials/jobs/clear-finished', methods=['POST'])
+    def jobs_partial_clear_finished():
+        removed = JobQueue.query.filter(JobQueue.status.in_(JOB_FINISHED_STATUS)).delete(synchronize_session=False)
+        db.session.commit()
+        if removed:
+            log_operation('job_queue_history_cleared', 'JobQueue', None, '后台任务历史', f'清理已完成后台任务 {removed} 条')
         return render_template('_jobs_panel.html', **_jobs_payload())
 
     @web_bp.route('/partials/jobs/<int:job_id>/stop', methods=['POST'])
@@ -594,21 +669,7 @@ def init_web_routes(ctx: RouteDeps):
 
     @web_bp.route('/hardlink')
     def hardlink_list():
-        payload = _hardlink_payload()
-        q = (request.args.get('q') or '').strip()
-        enabled = (request.args.get('enabled') or 'all').strip().lower()
-        tasks = payload.get('tasks', [])
-        if q:
-            key = q.lower()
-            tasks = [t for t in tasks if key in (t.name or '').lower()]
-        if enabled == 'enabled':
-            tasks = [t for t in tasks if bool(t.enabled)]
-        elif enabled == 'disabled':
-            tasks = [t for t in tasks if not bool(t.enabled)]
-        payload['tasks'] = tasks
-        payload['q'] = q
-        payload['enabled'] = enabled
-        return render_template('hardlink.html', **payload)
+        return render_template('hardlink.html', **_hardlink_payload())
 
     @web_bp.route('/hardlink/new')
     def hardlink_new_page():
@@ -629,8 +690,9 @@ def init_web_routes(ctx: RouteDeps):
         name = (request.form.get('name') or '').strip()
         source_dir = str(Path(request.form.get('source_dir', '')))
         dest_dir = str(Path(request.form.get('dest_dir', '')))
-        extensions = request.form.get('extensions', '').strip() or get_config('default_extensions', '.mkv,.mp4,.avi,.mov,.wmv,.flv')
-        exclude_dirs = request.form.get('exclude_dirs', '').strip() or get_config('default_exclude_dirs', 'sample,subs')
+        extensions = request.form.get('extensions', '').strip() or get_config('default_extensions', DEFAULT_EXTENSIONS)
+        exclude_dirs = request.form.get('exclude_dirs', '').strip() or get_config('default_exclude_dirs', DEFAULT_EXCLUDE_DIRS)
+        exclude_extensions = (request.form.get('exclude_extensions', '') or '').strip()
         create_folder = request.form.get('create_folder') == 'on'
         use_cache = request.form.get('use_cache') == 'on'
         monitor_source_delete = request.form.get('monitor_source_delete') == 'on'
@@ -645,6 +707,14 @@ def init_web_routes(ctx: RouteDeps):
 
         if not name:
             return _json_or_redirect(False, '任务名称不能为空', '/hardlink', status=400)
+        if len(name) > 100:
+            return _json_or_redirect(False, '任务名称不能超过 100 个字符', '/hardlink', status=400)
+        if len(extensions) > 500:
+            return _json_or_redirect(False, '扩展名白名单不能超过 500 个字符', '/hardlink', status=400)
+        if len(exclude_dirs) > 500:
+            return _json_or_redirect(False, '排除目录不能超过 500 个字符', '/hardlink', status=400)
+        if len(exclude_extensions) > 500:
+            return _json_or_redirect(False, '排除扩展名不能超过 500 个字符', '/hardlink', status=400)
         for label, val in [('源目录', source_dir), ('目标目录', dest_dir)]:
             ok, msg = validate_path(val)
             if not ok:
@@ -666,7 +736,7 @@ def init_web_routes(ctx: RouteDeps):
             dest_dir=dest_dir,
             extensions=extensions,
             exclude_dirs=exclude_dirs,
-            exclude_extensions=request.form.get('exclude_extensions', ''),
+            exclude_extensions=exclude_extensions,
             create_folder=create_folder,
             use_cache=use_cache,
             min_file_age_seconds=min_file_age,
@@ -697,8 +767,8 @@ def init_web_routes(ctx: RouteDeps):
         name = (request.form.get('name') or '').strip()
         source_dir = str(Path(request.form.get('source_dir', '')))
         dest_dir = str(Path(request.form.get('dest_dir', '')))
-        extensions = request.form.get('extensions', '').strip() or get_config('default_extensions', '.mkv,.mp4,.avi,.mov,.wmv,.flv')
-        exclude_dirs = request.form.get('exclude_dirs', '').strip() or get_config('default_exclude_dirs', 'sample,subs')
+        extensions = request.form.get('extensions', '').strip() or get_config('default_extensions', DEFAULT_EXTENSIONS)
+        exclude_dirs = request.form.get('exclude_dirs', '').strip() or get_config('default_exclude_dirs', DEFAULT_EXCLUDE_DIRS)
         exclude_extensions = request.form.get('exclude_extensions', '')
         create_folder = request.form.get('create_folder') == 'on'
         use_cache = request.form.get('use_cache') == 'on'
@@ -715,6 +785,14 @@ def init_web_routes(ctx: RouteDeps):
 
         if not name:
             return _json_or_redirect(False, '任务名称不能为空', '/hardlink', status=400)
+        if len(name) > 100:
+            return _json_or_redirect(False, '任务名称不能超过 100 个字符', '/hardlink', status=400)
+        if len(extensions) > 500:
+            return _json_or_redirect(False, '扩展名白名单不能超过 500 个字符', '/hardlink', status=400)
+        if len(exclude_dirs) > 500:
+            return _json_or_redirect(False, '排除目录不能超过 500 个字符', '/hardlink', status=400)
+        if len(exclude_extensions) > 500:
+            return _json_or_redirect(False, '排除扩展名不能超过 500 个字符', '/hardlink', status=400)
         for label, val in [('源目录', source_dir), ('目标目录', dest_dir)]:
             ok, msg = validate_path(val)
             if not ok:
@@ -1192,11 +1270,11 @@ def init_web_routes(ctx: RouteDeps):
     def _mapping_filter_query(q='', hash_state='all', source_type='all', fail_state='all'):
         mapping_q = FileLinkMap.query.filter(FileLinkMap.deleted_at.is_(None))
         if q:
-            like = f"%{q}%"
+            like = contains_pattern(q)
             mapping_q = mapping_q.filter(
-                (FileLinkMap.source_path.like(like)) |
-                (FileLinkMap.dest_path.like(like)) |
-                (FileLinkMap.torrent_hash.like(like))
+                (FileLinkMap.source_path.like(like, escape='\\')) |
+                (FileLinkMap.dest_path.like(like, escape='\\')) |
+                (FileLinkMap.torrent_hash.like(like, escape='\\'))
             )
         if hash_state == 'linked':
             mapping_q = mapping_q.filter(FileLinkMap.torrent_hash.isnot(None))
@@ -1250,8 +1328,11 @@ def init_web_routes(ctx: RouteDeps):
     def _cache_filter_query(q=''):
         cache_q = HardlinkCache.query
         if q:
-            like = f"%{q}%"
-            cache_q = cache_q.filter((HardlinkCache.source_path.like(like)) | (HardlinkCache.dest_path.like(like)))
+            like = contains_pattern(q)
+            cache_q = cache_q.filter(
+                (HardlinkCache.source_path.like(like, escape='\\')) |
+                (HardlinkCache.dest_path.like(like, escape='\\'))
+            )
         return cache_q
 
     def _cache_bulk_scope_rows(max_rows):
@@ -1702,8 +1783,13 @@ def init_web_routes(ctx: RouteDeps):
 
         log_q = OperationLog.query
         if q:
-            like = f"%{q}%"
-            log_q = log_q.filter((OperationLog.message.like(like)) | (OperationLog.target_name.like(like)) | (OperationLog.operation_type.like(like)) | (OperationLog.target_type.like(like)))
+            like = contains_pattern(q)
+            log_q = log_q.filter(
+                (OperationLog.message.like(like, escape='\\')) |
+                (OperationLog.target_name.like(like, escape='\\')) |
+                (OperationLog.operation_type.like(like, escape='\\')) |
+                (OperationLog.target_type.like(like, escape='\\'))
+            )
         if op:
             log_q = log_q.filter(OperationLog.operation_type == op)
         if success == 'ok':

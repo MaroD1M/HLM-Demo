@@ -33,14 +33,14 @@
         <td class="col-actions">
           <div class="list-actions">
             <form class="d-inline js-ajax-form" action="/notifier/test/{{ n.id }}" method="POST" data-target="notifierJobsPanel"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-sm btn-outline-primary">测试</button></form>
-            <button class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#editNotifierModal{{ n.id }}">修改</button>
+            <button class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#editNotifierModal{{ n.id }}">编辑</button>
             <form class="d-inline js-ajax-form" action="/notifier/toggle/{{ n.id }}" method="POST" data-target="notifierJobsPanel"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-sm btn-outline-warning">{{ '禁用' if n.enabled else '启用' }}</button></form>
             <form class="d-inline js-ajax-form" action="/notifier/delete/{{ n.id }}" method="POST" data-target="notifierJobsPanel" data-confirm="确认删除该通知器？删除后不可恢复。"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-sm btn-outline-danger">删除</button></form>
           </div>
         </td>
       </tr>
     {% else %}
-      <tr><td colspan="6"><div class="empty-state"><i class="fa-regular fa-folder-open"></i>暂无通知器，请先新增并测试发送。</div></td></tr>
+      <tr><td colspan="6"><div class="empty-state"><i class="fa-regular fa-folder-open"></i>暂无通知器，请先新建并测试发送。<div class="mt-2"><button class="btn btn-sm btn-brand" type="button" data-bs-toggle="modal" data-bs-target="#addNotifierModal">新建通知器</button></div></div></td></tr>
     {% endfor %}
     </tbody>
     </table>
@@ -53,7 +53,7 @@
     <div class="modal-content">
       <form class="js-ajax-form" data-target="notifierJobsPanel" action="/notifier/update/{{ n.id }}" method="POST">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <div class="modal-header"><h5 class="modal-title">修改通知器：{{ n.name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-header"><h5 class="modal-title">编辑通知器：{{ n.name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
         <div class="modal-body">
           <div class="section-card mb-3">
             <div class="section-title mb-2">基础信息</div>
@@ -71,7 +71,7 @@
             </div>
           </div>
         </div>
-        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button><button type="submit" class="btn btn-brand">保存修改</button></div>
+        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button><button type="submit" class="btn btn-brand">保存</button></div>
       </form>
     </div>
   </div>

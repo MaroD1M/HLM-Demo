@@ -1,103 +1,13 @@
 /*
-  Page-specific feature styles extracted from app.css.
-  Keeps global app.css focused on base components and avoids cross-page override drift.
+  Page-specific feature styles.
+  Consolidated: previously this file redefined the same table/action rules
+  multiple times; here each component has a single source of truth.
+  Local-only resources; safe for offline deployments.
 */
 
-/* Hardlink task list */
-.hardlink-table {
-  min-width: 1180px;
-}
-
-.hardlink-table .col-actions {
-  min-width: 350px;
-}
-
-/* Mapping/caches table: keep operation visible and avoid giant horizontal drag */
-.mapping-table {
-  min-width: 1280px;
-  table-layout: auto;
-}
-
-.mapping-table th,
-.mapping-table td {
-  vertical-align: middle;
-}
-
-.mapping-table .col-actions {
-  min-width: 240px;
-  position: sticky;
-  right: 0;
-  z-index: 2;
-  background: #fff;
-  box-shadow: -10px 0 10px -12px rgba(12, 32, 54, 0.35);
-}
-
-.mapping-table thead .col-actions {
-  z-index: 3;
-  background: #f3f8ff;
-}
-
-.cache-table {
-  min-width: 760px;
-  table-layout: auto;
-}
-
-/* Modal form layout consistency */
-.field-checks {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 14px;
-  align-items: start;
-}
-
-.field-checks .form-check {
-  margin: 0;
-  min-height: 1.75rem;
-}
-
-/* Hardlink task operation column: stable two-column action layout */
-.hardlink-table .actions-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(118px, 1fr));
-  gap: 6px;
-}
-
-.hardlink-table .actions-row form,
-.hardlink-table .actions-row .btn {
-  width: 100%;
-}
-
-.hardlink-table .actions-row .btn {
-  text-align: center;
-}
-
-/* Mapping table: keep key operations visible with less horizontal drag */
-.mapping-table .col-wide {
-  width: 23%;
-}
-
-.mapping-table .col-mid {
-  width: 10%;
-}
-
-.mapping-table .col-narrow {
-  width: 7%;
-}
-
-.mapping-table .wrap-any {
-  max-width: 240px;
-}
-
-.mapping-table .actions-row {
-  justify-content: flex-start;
-}
-
-.cache-table td:last-child,
-.cache-table th:last-child {
-  min-width: 130px;
-}
-
-/* Hardlink table compact layout */
+/* ---------------------------------------------------------------------------
+   Hardlink task list
+--------------------------------------------------------------------------- */
 .hardlink-table {
   min-width: 980px;
   table-layout: auto;
@@ -132,14 +42,68 @@
   padding: 0.52rem 0.5rem;
 }
 
-.field-checks.field-checks-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.hardlink-table .actions-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(118px, 1fr));
+  gap: 6px;
 }
 
-/* Mapping hash width */
+.hardlink-table .actions-row form,
+.hardlink-table .actions-row .btn {
+  width: 100%;
+}
+
+.hardlink-table .actions-row .btn {
+  text-align: center;
+}
+
+/* ---------------------------------------------------------------------------
+   Mapping / cache tables
+--------------------------------------------------------------------------- */
+.mapping-table {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 0;
+}
+
+.mapping-table th,
+.mapping-table td {
+  vertical-align: middle;
+}
+
+.mapping-table .col-wide {
+  width: 20%;
+}
+
+.mapping-table .col-mid {
+  width: 10%;
+}
+
+.mapping-table .col-narrow {
+  width: 4%;
+}
+
 .mapping-table .col-hash {
   width: 16%;
-  min-width: 220px;
+  min-width: 0;
+}
+
+.mapping-table .col-actions {
+  width: 20%;
+  min-width: 0;
+  max-width: none;
+  position: static;
+  right: auto;
+  background: transparent;
+  box-shadow: none;
+}
+
+.mapping-table .wrap-any {
+  max-width: 220px;
+}
+
+.mapping-table .actions-row {
+  justify-content: flex-start;
 }
 
 .mapping-table code {
@@ -148,33 +112,35 @@
   word-break: break-all;
 }
 
-/* Visual section subtitle consistency */
-.field-title {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.2rem 0.62rem;
-  border: 1px solid #c7ddeb;
-  border-radius: 999px;
-  background: #edf6fd;
-  color: #0d4f67;
-  font-size: 0.84rem;
-  font-weight: 700;
-  margin-bottom: 8px;
+.mapping-table .hash-ellipsis {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
 }
 
-.field-checks .form-check-label {
-  line-height: 1.35;
-  white-space: normal;
+.mapping-table .mapping-seed-row {
+  min-width: 0;
 }
 
-/* logs table readability */
-.logs-op-table .col-time { min-width: 148px; }
-.logs-op-table .col-type { min-width: 140px; }
-.logs-op-table .col-target { min-width: 150px; }
-.logs-op-table .col-result { min-width: 72px; }
-.logs-op-table .col-message { min-width: 260px; }
+.mapping-table .mapping-seed-row .hash-ellipsis {
+  flex: 1 1 auto;
+  min-width: 0;
+}
 
-/* mapping/caches stronger column boundaries */
+.cache-table {
+  min-width: 760px;
+  table-layout: auto;
+}
+
+.cache-table td:last-child,
+.cache-table th:last-child {
+  min-width: 130px;
+}
+
+/* Stronger column boundaries for mapping/cache tables */
 .mapping-table td,
 .mapping-table th,
 .cache-table td,
@@ -189,55 +155,77 @@
   border-right: none;
 }
 
-/* Unified mini section card inside modal/form groups */
-.section-subcard {
-  border: 1px solid #dbe7f1;
-  border-radius: 10px;
-  background: #f9fcff;
-  padding: 10px 12px;
+.mapping-danger-zone {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
 }
 
-.field-checks-wide {
-  grid-column: 1 / -1;
+.mapping-danger-zone > summary {
+  cursor: pointer;
+  list-style: none;
 }
 
-.field-note {
-  margin-top: 2px;
-  white-space: normal;
+.mapping-danger-zone > summary::-webkit-details-marker {
+  display: none;
 }
 
-/* Logs/mapping/cache clearer boundaries */
-.table-grid {
-  margin-bottom: 0;
+/* ---------------------------------------------------------------------------
+   Cron table
+--------------------------------------------------------------------------- */
+.cron-table {
+  min-width: 0;
+  width: 100%;
+  table-layout: fixed;
 }
 
-.table-grid thead th {
-  background: #f3f8ff;
-  border-bottom: 1px solid #d2dfeb;
-  white-space: nowrap;
+.cron-table .col-mid {
+  width: 10%;
 }
 
-.table-grid tbody td {
-  border-bottom: 1px solid #e6eef5;
-  border-right: 1px solid #edf2f7;
+.cron-table .col-wide {
+  width: 16%;
 }
 
-.table-grid tbody td:last-child,
-.table-grid thead th:last-child {
-  border-right: none;
+.cron-table .col-narrow {
+  width: 6%;
 }
 
-.table-grid tbody tr:hover td {
-  background: #f9fcff;
+.cron-table .col-actions {
+  position: static;
+  right: auto;
+  width: 20%;
+  min-width: 0;
+  max-width: none;
+  background: transparent;
+  box-shadow: none;
 }
 
-.table-grid .btn,
-.table-grid .btn-sm,
-.table-grid .badge {
-  white-space: nowrap;
+.cron-table thead .col-actions {
+  background: inherit;
 }
 
-/* Downloader/notifier action cells: keep controls aligned and visually centered */
+.cron-table .cron-actions-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cron-table .cron-actions-row form,
+.cron-table .cron-actions-row .btn-cron-action {
+  width: 100%;
+}
+
+.cron-table .btn-cron-action {
+  min-height: 32px;
+  padding: 0.35rem 0.5rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+/* ---------------------------------------------------------------------------
+   Shared list / action helpers
+--------------------------------------------------------------------------- */
 .list-actions {
   display: flex;
   align-items: center;
@@ -286,33 +274,29 @@
   border-radius: 8px;
 }
 
-/* Settings transfer stack */
-.settings-transfer {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.settings-transfer .transfer-row {
-  display: flex;
+/* ---------------------------------------------------------------------------
+   Section framing
+--------------------------------------------------------------------------- */
+.field-title {
+  display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
+  padding: 0.2rem 0.62rem;
+  border: 1px solid #c7ddeb;
+  border-radius: 999px;
+  background: #edf6fd;
+  color: #0d4f67;
+  font-size: 0.84rem;
+  font-weight: 700;
+  margin-bottom: 8px;
 }
 
-.settings-transfer form {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
+.section-subcard {
+  border: 1px solid #dbe7f1;
+  border-radius: 10px;
+  background: #f9fcff;
+  padding: 10px 12px;
 }
 
-.settings-transfer input[type="file"] {
-  flex: 1 1 320px;
-  min-width: 260px;
-}
-
-/* Hardlink section harmonization */
 .section-card > .row > .section-subcard,
 .modal .section-subcard {
   min-height: 96px;
@@ -326,11 +310,20 @@
   margin-bottom: 6px;
 }
 
+.modal .section-subcard {
+  min-height: auto;
+}
+
+.modal .section-card .row.g-3 > [class*="col-"] {
+  min-width: 0;
+}
+
 /* Unified list/table framing */
 .table-shell {
   border: 1px solid #dbe7f1;
   border-radius: 14px;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
   background: #fff;
   box-shadow: 0 10px 26px rgba(12, 32, 54, 0.05);
 }
@@ -343,61 +336,51 @@
   border-bottom-width: 1px;
 }
 
-/* Modal form section rhythm */
-.modal .section-card + .section-card {
-  margin-top: 0;
+/* Table grid readability */
+.table-grid {
+  margin-bottom: 0;
 }
 
-.modal .section-subcard {
-  min-height: auto;
-}
-
-.modal .section-card .row.g-3 > [class*="col-"] {
-  min-width: 0;
-}
-
-/* Cron table visibility fixes */
-.cron-table {
-  min-width: 1220px;
-  table-layout: auto;
-}
-
-.cron-table .col-actions {
-  min-width: 280px;
-  position: sticky;
-  right: 0;
-  z-index: 2;
-  background: #fff;
-  box-shadow: -10px 0 10px -12px rgba(12, 32, 54, 0.35);
-}
-
-.cron-table thead .col-actions {
-  z-index: 3;
+.table-grid thead th {
   background: #f3f8ff;
+  border-bottom: 1px solid #d2dfeb;
+  white-space: nowrap;
 }
 
-.cron-table .cron-actions-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(120px, 1fr));
-  gap: 8px;
+.table-grid tbody td {
+  border-bottom: 1px solid #e6eef5;
+  border-right: 1px solid #edf2f7;
 }
 
-.cron-table .cron-actions-row form,
-.cron-table .cron-actions-row .btn-cron-action {
-  width: 100%;
+.table-grid tbody td:last-child,
+.table-grid thead th:last-child {
+  border-right: none;
 }
 
-.cron-table .btn-cron-action {
-  min-height: 32px;
-  padding: 0.35rem 0.5rem;
-  line-height: 1.2;
-  text-align: center;
+.table-grid tbody tr:hover td {
+  background: #f9fcff;
 }
+
+.table-grid .btn,
+.table-grid .btn-sm,
+.table-grid .badge {
+  white-space: nowrap;
+}
+
+/* Logs table readability */
+.logs-op-table .col-time { min-width: 148px; }
+.logs-op-table .col-type { min-width: 140px; }
+.logs-op-table .col-target { min-width: 150px; }
+.logs-op-table .col-result { min-width: 72px; }
+.logs-op-table .col-message { min-width: 260px; }
 
 .log-msg {
   word-break: break-word;
 }
 
+/* ---------------------------------------------------------------------------
+   Responsive
+--------------------------------------------------------------------------- */
 @media (max-width: 1200px) {
   .hardlink-table .actions-row {
     grid-template-columns: 1fr;
@@ -417,14 +400,6 @@
 }
 
 @media (max-width: 992px) {
-  .field-checks {
-    grid-template-columns: 1fr;
-  }
-
-  .field-checks.field-checks-3 {
-    grid-template-columns: 1fr;
-  }
-
   .section-card > .row > .section-subcard,
   .modal .section-subcard {
     min-height: auto;
@@ -480,6 +455,7 @@
 
   .list-card-table tbody td.col-actions {
     display: block;
+    min-width: 0;
   }
 
   .list-card-table tbody td.col-actions::before {
@@ -489,175 +465,71 @@
   .list-card-table .list-actions {
     justify-content: flex-end;
   }
-}
 
-/* Wide mapping/cache tables: allow horizontal scroll while keeping actions visible */
-.table-shell {
-  overflow-x: auto;
-  overflow-y: hidden;
-}
+  .list-card-table tbody td.check-cell {
+    justify-content: flex-start;
+  }
 
-.mapping-table .col-actions {
-  position: sticky;
-  right: 0;
-  background: var(--panel);
-  z-index: 2;
-  box-shadow: -8px 0 12px -10px rgba(8, 30, 52, 0.45);
-}
+  .list-card-table tbody td.check-cell::before {
+    display: none;
+  }
 
-.mapping-table thead th.col-actions {
-  background: #eef6ff;
-  z-index: 3;
-}
+  .list-card-table tbody td[colspan] {
+    display: block;
+  }
 
-.mapping-danger-zone {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px dashed var(--line);
-}
+  .list-card-table tbody td[colspan]::before {
+    display: none;
+  }
 
-.mapping-table .hash-ellipsis {
-  display: inline-block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: bottom;
-}
+  /* Mapping / cache / cron tables also switch to card rows */
+  .mapping-table,
+  .cache-table,
+  .cron-table {
+    width: auto;
+    min-width: 0;
+    table-layout: auto;
+  }
 
-.mapping-table .mapping-seed-row {
-  min-width: 0;
-}
+  .mapping-table .col-wide,
+  .mapping-table .col-mid,
+  .mapping-table .col-narrow,
+  .mapping-table .col-hash,
+  .mapping-table .col-actions,
+  .cron-table .col-mid,
+  .cron-table .col-wide,
+  .cron-table .col-narrow,
+  .cron-table .col-actions {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+  }
 
-.mapping-table .mapping-seed-row .hash-ellipsis {
-  flex: 1 1 auto;
-  min-width: 0;
-}
+  .mapping-table .wrap-any,
+  .cache-table .wrap-any {
+    max-width: none;
+  }
 
-/* Mapping table width balance: keep seed hash and actions visible together */
-.mapping-table .col-wide {
-  width: 20%;
-}
+  .cron-table .col-actions {
+    display: block;
+  }
 
-.mapping-table .col-mid {
-  width: 12%;
-}
+  /* Hardlink table switches to card rows on small screens */
+  .hardlink-table,
+  .hardlink-table .col-name,
+  .hardlink-table .col-path,
+  .hardlink-table .col-delete,
+  .hardlink-table .col-state,
+  .hardlink-table .col-actions {
+    width: auto;
+    min-width: 0;
+  }
 
-.mapping-table .col-narrow {
-  width: 6%;
-}
+  .hardlink-table tbody td {
+    min-width: 0;
+  }
 
-.mapping-table .col-hash {
-  width: 14%;
-  min-width: 140px;
-}
-
-.mapping-table .col-actions {
-  min-width: 200px;
-}
-
-.mapping-table .wrap-any {
-  max-width: 220px;
-}
-
-/* Compact mapping table so seed hash and actions fit on common desktop widths */
-.mapping-table .col-wide {
-  width: 16%;
-}
-
-.mapping-table .col-mid {
-  width: 10%;
-}
-
-.mapping-table .col-narrow {
-  width: 5%;
-}
-
-.mapping-table .col-hash {
-  width: 12%;
-  min-width: 150px;
-}
-
-.mapping-table .col-actions {
-  min-width: 190px;
-}
-
-.mapping-table .col-actions {
-  width: 190px;
-  min-width: 190px;
-  max-width: 190px;
-}
-
-.mapping-table {
-  table-layout: fixed;
-  width: 100%;
-  min-width: 0;
-}
-
-.mapping-table .col-actions,
-.mapping-table thead th.col-actions {
-  position: static;
-  right: auto;
-  box-shadow: none;
-}
-
-/* Final mapping column balance: all widths sum to 100% in fixed layout */
-.mapping-table .col-narrow {
-  width: 4%;
-}
-
-.mapping-table .col-wide {
-  width: 20%;
-}
-
-.mapping-table .col-mid {
-  width: 10%;
-}
-
-.mapping-table .col-hash {
-  width: 16%;
-  min-width: 0;
-}
-
-.mapping-table .col-actions {
-  width: 20%;
-  min-width: 0;
-  max-width: none;
-}
-
-/* Cron table: fit within the content column and avoid sticky overlap */
-.cron-table {
-  min-width: 0;
-  width: 100%;
-  table-layout: fixed;
-}
-
-.cron-table .col-mid {
-  width: 10%;
-}
-
-.cron-table .col-wide {
-  width: 16%;
-}
-
-.cron-table .col-narrow {
-  width: 6%;
-}
-
-.cron-table .col-actions {
-  position: static;
-  right: auto;
-  width: 20%;
-  min-width: 0;
-  max-width: none;
-  background: transparent;
-  box-shadow: none;
-}
-
-.cron-table thead .col-actions {
-  background: inherit;
-}
-
-.cron-table .cron-actions-row {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  .hardlink-table .actions-row {
+    grid-template-columns: 1fr;
+  }
 }

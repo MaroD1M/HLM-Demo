@@ -1,4 +1,4 @@
-# HLM-Demo 部署与运维指南（v0.5.3）
+# HLM-Demo 部署与运维指南（v0.5.4）
 
 本文档面向生产/实测部署。v0.5.3 起默认使用单个 `hlm` 容器，worker/scheduler 由应用内嵌监管；`docker-compose.prod.yml` 仍支持分离部署。
 
@@ -10,7 +10,7 @@
 
 已发布镜像：
 
-- `ghcr.io/marod1m/hlm-demo:v0.5.3`
+- `ghcr.io/marod1m/hlm-demo:v0.5.4`
 - `ghcr.io/marod1m/hlm-demo:latest`
 
 镜像 digest 以 GitHub Packages 页面为准，避免文档中的 digest 随重建失效。
@@ -280,22 +280,22 @@ bash scripts/build_image.sh
 或手动：
 
 ```bash
-docker build -t ghcr.io/marod1m/hlm-demo:v0.5.3 .
-docker tag ghcr.io/marod1m/hlm-demo:v0.5.3 ghcr.io/marod1m/hlm-demo:latest
+docker build -t ghcr.io/marod1m/hlm-demo:v0.5.4 .
+docker tag ghcr.io/marod1m/hlm-demo:v0.5.4 ghcr.io/marod1m/hlm-demo:latest
 ```
 
 推送：
 
 ```bash
-docker push ghcr.io/marod1m/hlm-demo:v0.5.3
+docker push ghcr.io/marod1m/hlm-demo:v0.5.4
 docker push ghcr.io/marod1m/hlm-demo:latest
 ```
 
 或打 tag 触发 GitHub Actions：
 
 ```bash
-git tag v0.5.3
-git push origin v0.5.3
+git tag v0.5.4
+git push origin v0.5.4
 ```
 
 CI 会构建 `linux/amd64` 与 `linux/arm64` 镜像并推送到 GHCR。

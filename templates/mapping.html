@@ -4,12 +4,7 @@
 <div class="page-head">
   <h3 class="mb-0">文件映射与缓存管理</h3>
   <div class="page-actions">
-    <button class="btn btn-outline-secondary" type="button" data-help-target="pageHelp" aria-expanded="false"><i class="fa-solid fa-circle-info me-1"></i><span class="help-toggle-label">页面说明</span></button>
   </div>
-</div>
-
-<div id="pageHelp" class="section-card mb-3 d-none">
-  <div class="section-muted">映射是源文件与目标文件的对应关系；缓存是“已处理”标记。清理只影响记录，不会删除真实文件。</div>
 </div>
 
 <div class="section-card mb-3">
@@ -18,15 +13,15 @@
     <a class="btn btn-sm {{ 'btn-brand' if panel_view=='mapping' else 'btn-outline-secondary' }}" href="/mapping?page={{ map_page }}&cache_page={{ cache_page }}&q={{ (q or '')|urlencode }}&hash_state={{ hash_state }}&source_type={{ source_type or 'all' }}&fail_state={{ fail_state or 'all' }}&per_page={{ per_page or 20 }}&panel_view=mapping">文件映射</a>
     <a class="btn btn-sm {{ 'btn-brand' if panel_view=='cache' else 'btn-outline-secondary' }}" href="/mapping?page={{ map_page }}&cache_page={{ cache_page }}&q={{ (q or '')|urlencode }}&hash_state={{ hash_state }}&source_type={{ source_type or 'all' }}&fail_state={{ fail_state or 'all' }}&per_page={{ per_page or 20 }}&panel_view=cache">缓存管理</a>
   </div>
-  <div class="mapping-danger-zone">
-    <div class="section-muted small mb-2"><i class="fa-solid fa-triangle-exclamation me-1"></i>清理记录（只删除数据库记录，不删除真实文件）</div>
-    <form action="/mapping/link/clear" method="POST" class="js-ajax-form d-flex gap-2 flex-wrap align-items-center" data-target="mappingPanel">
+  <details class="mapping-danger-zone">
+    <summary class="section-muted small"><i class="fa-solid fa-triangle-exclamation me-1"></i>危险操作：清理记录（只删除数据库记录，不删除真实文件）</summary>
+    <form action="/mapping/link/clear" method="POST" class="js-ajax-form d-flex gap-2 flex-wrap align-items-center mt-2" data-target="mappingPanel">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <input class="form-control form-control-sm" style="width:160px" type="password" name="critical_passphrase" placeholder="关键口令(可选)">
-      <button class="btn btn-sm btn-outline-warning" type="submit" formaction="/mapping/link/clear" formmethod="post" onclick="return confirm('确认清空全部映射记录？仅删除数据库映射，不删除真实文件。')" data-bs-toggle="tooltip" title="仅清理文件映射记录，不删除真实文件">清空全部映射</button>
-      <button class="btn btn-sm btn-outline-danger" type="submit" formaction="/mapping/cache/clear" formmethod="post" onclick="return confirm('确认清空全部缓存记录？删除后源文件可再次参与硬链接。')" data-bs-toggle="tooltip" title="仅清理硬链接缓存，不删除真实文件">清空全部缓存</button>
+      {% if settings_passphrase_required %}<input class="form-control form-control-sm" style="width:160px" type="password" name="critical_passphrase" placeholder="关键口令" aria-label="关键操作口令">{% endif %}
+      <button class="btn btn-sm btn-outline-warning" type="submit" formaction="/mapping/link/clear" formmethod="post" data-confirm="确认清空全部映射记录？仅删除数据库映射，不删除真实文件。" data-bs-toggle="tooltip" title="仅清理文件映射记录，不删除真实文件">清空全部映射</button>
+      <button class="btn btn-sm btn-outline-danger" type="submit" formaction="/mapping/cache/clear" formmethod="post" data-confirm="确认清空全部缓存记录？删除后源文件可再次参与硬链接。" data-bs-toggle="tooltip" title="仅清理硬链接缓存，不删除真实文件">清空全部缓存</button>
     </form>
-  </div>
+  </details>
 </div>
 
 <div class="section-card mb-3">
@@ -93,6 +88,10 @@ window.updateSelectionTips = function(){
   const cacheTip=document.getElementById('cacheSelectionTip');
   if(mapTip) mapTip.textContent=window.mappingSelectionScope==='filtered'?`已选全部筛选结果 ${mapTotal} 条`:`已选本页 ${mapCount} 项`;
   if(cacheTip) cacheTip.textContent=window.cacheSelectionScope==='filtered'?`已选全部筛选结果 ${cacheTotal} 条`:`已选本页 ${cacheCount} 项`;
+  const mapBulk=document.getElementById('mapBulkActions');
+  if(mapBulk) mapBulk.hidden = !(mapCount>0 || window.mappingSelectionScope==='filtered');
+  const cacheBulk=document.getElementById('cacheBulkActions');
+  if(cacheBulk) cacheBulk.hidden = !(cacheCount>0 || window.cacheSelectionScope==='filtered');
 };
 window.selectAllCurrentPage = function(cls){
   if(cls==='map-check') window.mappingSelectionScope='page';
@@ -145,7 +144,7 @@ window.addBulkField = function(form, name, value){
   input.dataset.bulkTemp='1';
   form.appendChild(input);
 };
-window.submitBulkSelection = function(formId, checkboxClass, fieldName, confirmText){
+window.submitBulkSelection = async function(formId, checkboxClass, fieldName, confirmText){
   const form=document.getElementById(formId);
   if(!form) return;
   form.querySelectorAll('input[data-bulk-temp="1"]').forEach((el)=>el.remove());
@@ -164,7 +163,7 @@ window.submitBulkSelection = function(formId, checkboxClass, fieldName, confirmT
       window.HLMNotice && window.HLMNotice('当前筛选结果为空','warning');
       return;
     }
-    if(confirmText && !window.confirm(`${confirmText}\n\n将处理当前筛选结果，共 ${total} 条。`)) return;
+    if(confirmText && !(await window.HLMConfirm(`${confirmText}\n\n将处理当前筛选结果，共 ${total} 条。`))) return;
   } else {
     const checked=document.querySelectorAll('.' + checkboxClass + ':checked');
     if(!checked.length){
@@ -172,7 +171,7 @@ window.submitBulkSelection = function(formId, checkboxClass, fieldName, confirmT
       return;
     }
     const count=checked.length;
-    if(confirmText && !window.confirm(`${confirmText}\n\n当前页选中：${count} 项。`)) return;
+    if(confirmText && !(await window.HLMConfirm(`${confirmText}\n\n当前页选中：${count} 项。`))) return;
     checked.forEach((el)=>window.addBulkField(form,fieldName,el.value));
   }
   if(typeof form.requestSubmit === 'function'){

@@ -4,15 +4,20 @@ from __future__ import annotations
 
 import re
 
+from core.constants import DEFAULT_EXCLUDE_DIRS, DEFAULT_EXTENSIONS
+
 
 SETTING_SPECS = {
     'log_retention_days': {'default': '30', 'desc': '日志保留天数', 'type': 'int', 'min': 1, 'scopes': ('log_cleanup',)},
     'auto_clean_logs': {'default': 'true', 'desc': '自动清理日志', 'type': 'bool', 'scopes': ('log_cleanup',)},
     'app_log_max_mb': {'default': '10', 'desc': '应用日志单文件大小上限（MB）', 'type': 'int', 'min': 1, 'scopes': ('log_cleanup',)},
     'app_log_backup_count': {'default': '5', 'desc': '应用日志滚动保留文件数', 'type': 'int', 'min': 1, 'scopes': ('log_cleanup',)},
+    'job_queue_retention_days': {'default': '7', 'desc': '后台任务历史保留天数', 'type': 'int', 'min': 1, 'max': 3650, 'scopes': ('log_cleanup',)},
+    'job_queue_max_finished': {'default': '200', 'desc': '后台任务历史最大保留条数', 'type': 'int', 'min': 20, 'max': 10000, 'scopes': ('log_cleanup',)},
 
-    'default_extensions': {'default': '.mkv,.mp4,.avi,.mov,.wmv,.flv', 'desc': '默认文件扩展名', 'type': 'text', 'scopes': ('general_template',)},
-    'default_exclude_dirs': {'default': 'sample,subs', 'desc': '默认排除目录', 'type': 'text', 'scopes': ('general_template',)},
+    'default_extensions': {'default': DEFAULT_EXTENSIONS, 'desc': '默认文件扩展名', 'type': 'text', 'scopes': ('general_template',)},
+    'default_exclude_dirs': {'default': DEFAULT_EXCLUDE_DIRS, 'desc': '默认排除目录', 'type': 'text', 'scopes': ('general_template',)},
+    'video_content_sniffing_enabled': {'default': 'true', 'desc': '按文件头识别无扩展名/未知扩展名视频', 'type': 'bool', 'scopes': ('general_template',)},
 
     'delete_files_with_torrent': {'default': 'false', 'desc': '删除种子时同时删除文件', 'type': 'bool', 'scopes': ('delete_notify',)},
     'notify_on_delete': {'default': 'true', 'desc': '启用删除通知', 'type': 'bool', 'scopes': ('delete_notify',)},

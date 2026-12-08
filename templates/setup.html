@@ -14,7 +14,7 @@
   <link href="/static/css/dark.css" rel="stylesheet">
 </head>
 <body>
-  <div class="card p-4" style="max-width: 560px; width: 100%;">
+  <main class="card p-4 auth-card-wide">
     <h4 class="mb-1">首次初始化</h4>
     <div class="text-muted mb-3">创建唯一管理员账号后才能继续使用。账号密码只保存哈希，不保存明文。初始化令牌位于容器 <code>instance/setup_token.txt</code>（或通过 <code>HLM_SETUP_TOKEN</code> 配置）。</div>
     <div class="alert alert-secondary py-2" role="alert">
@@ -22,9 +22,11 @@
     </div>
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% if messages %}
-        {% for category, message in messages %}
-          <div class="alert alert-{{ category }} py-2">{{ message }}</div>
-        {% endfor %}
+        <div role="alert" aria-live="polite">
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category }} py-2">{{ message }}</div>
+          {% endfor %}
+        </div>
       {% endif %}
     {% endwith %}
     <form method="POST" action="/setup">
@@ -39,8 +41,8 @@
       </div>
       <div class="mb-3">
         <label class="form-label" for="setupPassword">密码</label>
-        <input class="form-control" id="setupPassword" type="password" name="password" autocomplete="new-password" required minlength="8" maxlength="300">
-        <div class="form-text">至少 8 个字符。</div>
+        <input class="form-control" id="setupPassword" type="password" name="password" autocomplete="new-password" required minlength="8" maxlength="300" aria-describedby="setupPasswordHelp">
+        <div class="form-text" id="setupPasswordHelp">至少 8 个字符。</div>
       </div>
       <div class="mb-3">
         <label class="form-label" for="setupConfirm">确认密码</label>
@@ -48,6 +50,6 @@
       </div>
       <button class="btn btn-brand w-100" type="submit">创建管理员并进入</button>
     </form>
-  </div>
+  </main>
 </body>
 </html>

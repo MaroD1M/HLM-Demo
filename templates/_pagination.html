@@ -1,0 +1,10 @@
+{# Shared pagination footer. Build hrefs in the caller so filters are preserved. #}
+{% macro pager(page, total_pages, total_count, prev_href='', next_href='') %}
+<div class="panel-pagination">
+  <small class="section-muted">第 {{ page }} / {{ total_pages }} 页 · 共 {{ total_count }} 条</small>
+  <div>
+    {% if page > 1 and prev_href %}<a class="btn btn-sm btn-outline-secondary" href="{{ prev_href }}">上一页</a>{% endif %}
+    {% if page < total_pages and next_href %}<a class="btn btn-sm btn-outline-secondary" href="{{ next_href }}">下一页</a>{% endif %}
+  </div>
+</div>
+{% endmacro %}

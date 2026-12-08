@@ -34,6 +34,9 @@ from sqlalchemy import event
 from flask import Flask, g, request, session, abort, redirect, url_for, render_template, flash, jsonify
 from werkzeug.security import check_password_hash, generate_password_hash
 from core.services.backfill_service import scan_backfill_rows
+from core.services.search_utils import escape_like
+from core.services.name_utils import basename_of, normalize_name, stem_of, path_prefix_related
+from core.constants import DEFAULT_EXTENSIONS, LEGACY_DEFAULT_EXTENSIONS
 from core.routes.api import init_api_routes
 from core.routes.web import init_web_routes
 from core.deps import RouteDeps
@@ -619,6 +622,13 @@ def ensure_csrf_token():
     return token
 
 
+def _critical_passphrase_configured():
+    try:
+        return bool((get_config('critical_action_passphrase', '') or '').strip())
+    except Exception:
+        return False
+
+
 @app.context_processor
 def inject_csrf_token():
     return {
@@ -627,6 +637,7 @@ def inject_csrf_token():
         'auth_enabled': _auth_enabled(),
         'is_logged_in': _is_logged_in(),
         'app_version': app.config.get('APP_VERSION', 'dev'),
+        'settings_passphrase_required': _critical_passphrase_configured(),
     }
 
 
@@ -1203,7 +1214,7 @@ def clean_recycle_bin():
                 if mtime >= cutoff:
                     continue
                 prefix = str(child)
-                RecycleItem.query.filter((RecycleItem.recycled_path == prefix) | (RecycleItem.recycled_path.like(prefix + '%'))).delete(synchronize_session=False)
+                RecycleItem.query.filter((RecycleItem.recycled_path == prefix) | (RecycleItem.recycled_path.like(escape_like(prefix) + '%', escape='\\'))).delete(synchronize_session=False)
                 if child.is_dir():
                     shutil.rmtree(child, ignore_errors=True)
                 else:
@@ -1395,17 +1406,17 @@ def find_cross_seed_torrents(downloader, torrent_hash):
             break
     if not target:
         return []
-    target_content = str(target.get('content_path') or '').strip().lower()
-    target_save = str(target.get('save_path') or '').strip().lower()
-    target_name = str(target.get('name') or '').strip().lower()
+    target_content = normalize_name(target.get('content_path') or '')
+    target_save = normalize_name(target.get('save_path') or '')
+    target_name = normalize_name(target.get('name') or '')
     related = []
     for torrent in torrents:
         other_hash = str(torrent.get('hash') or '').strip().lower()
         if not other_hash or other_hash == target_hash:
             continue
-        content_path = str(torrent.get('content_path') or '').strip().lower()
-        save_path = str(torrent.get('save_path') or '').strip().lower()
-        name = str(torrent.get('name') or '').strip().lower()
+        content_path = normalize_name(torrent.get('content_path') or '')
+        save_path = normalize_name(torrent.get('save_path') or '')
+        name = normalize_name(torrent.get('name') or '')
         if target_content and content_path and content_path == target_content:
             related.append({'hash': other_hash, 'name': torrent.get('name') or other_hash})
         elif target_save and target_name and save_path == target_save and name == target_name:
@@ -1483,7 +1494,10 @@ def scan_hardlink_task(task_id, should_stop=None):
             continue
         scanned += 1
         try:
-            ok, msg = svc_create_hardlink_for_file(task, file_path, HardlinkCache, FileLinkMap, db, safe_unlink)
+            ok, msg = svc_create_hardlink_for_file(
+                task, file_path, HardlinkCache, FileLinkMap, db, safe_unlink,
+                allow_content_sniff=_config_bool('video_content_sniffing_enabled', 'true'),
+            )
             if ok:
                 if '已存在' in str(msg or ''):
                     skipped_existing += 1
@@ -1520,7 +1534,8 @@ def scan_hardlink_task(task_id, should_stop=None):
 
 
 def try_match_torrent_by_mapping_or_name(deleted_path: Path, downloader: Downloader):
-    mapping = FileLinkMap.query.filter((FileLinkMap.source_path == str(deleted_path)) | (FileLinkMap.dest_path == str(deleted_path))).first()
+    deleted_str = str(deleted_path)
+    mapping = FileLinkMap.query.filter((FileLinkMap.source_path == deleted_str) | (FileLinkMap.dest_path == deleted_str)).first()
     if mapping and mapping.torrent_hash:
         return mapping.torrent_hash, 'mapping_hash'
 
@@ -1528,17 +1543,50 @@ def try_match_torrent_by_mapping_or_name(deleted_path: Path, downloader: Downloa
     if torrents is None:
         return None, 'downloader_unavailable'
 
-    p_name = deleted_path.name.lower()
-    p_parent = str(deleted_path.parent).lower()
+    # Prefer the source-side name from the mapping: the destination may have been
+    # renamed/arranged and is a weaker signal than the original download name.
+    probe = str(mapping.source_path) if mapping and mapping.source_path else deleted_str
+    p_name = basename_of(probe)
+    p_stem = stem_of(probe)
+    p_parent = normalize_name(str(Path(probe).parent))
+    if p_parent in {'', '.', '/'}:
+        p_parent = ''
+
+    ranked = []
     for torrent in torrents:
-        t_name = str(torrent.get('name', '')).lower()
-        save_path = str(torrent.get('save_path', '')).lower()
-        content_path = str(torrent.get('content_path', '')).lower()
-        if p_name and p_name in t_name:
-            return torrent.get('hash'), 'name_match'
-        if p_parent and (p_parent in save_path or p_parent in content_path):
-            return torrent.get('hash'), 'path_match'
-    return None, 'no_match'
+        t_hash = str(torrent.get('hash') or '').strip()
+        if not t_hash:
+            continue
+        t_name = normalize_name(torrent.get('name') or '')
+        t_content_base = basename_of(torrent.get('content_path') or '')
+        save_path = normalize_name(torrent.get('save_path') or '')
+        content_path = normalize_name(torrent.get('content_path') or '')
+        score = 0
+        kind = ''
+        if p_name and t_name and p_name == t_name:
+            score, kind = 100, 'name_exact'
+        elif p_name and t_content_base and p_name == t_content_base:
+            score, kind = 95, 'content_name_exact'
+        elif p_stem and t_name and p_stem == t_name:
+            score, kind = 90, 'stem_exact'
+        elif p_name and t_name and p_name in t_name:
+            score, kind = 60, 'name_match'
+        elif p_parent and path_prefix_related(p_parent, save_path):
+            score, kind = 40, 'path_match'
+        elif p_parent and path_prefix_related(p_parent, content_path):
+            score, kind = 35, 'path_match'
+        if score:
+            ranked.append((score, t_hash, kind))
+
+    if not ranked:
+        return None, 'no_match'
+
+    ranked.sort(key=lambda item: (-item[0], item[1]))
+    top_score = ranked[0][0]
+    top_hashes = {item[1] for item in ranked if item[0] == top_score}
+    if len(top_hashes) > 1:
+        return None, 'ambiguous_match'
+    return ranked[0][1], ranked[0][2]
 
 
 def _config_bool(key, default='false'):
@@ -1897,17 +1945,17 @@ def scan_delete_task(task_id, should_stop=None):
         return False, msg
 
     monitor_root = str(monitor_path.resolve(strict=False))
-    root_like = f'{monitor_root.rstrip("/")}/%'
+    root_like = escape_like(f'{monitor_root.rstrip("/")}/') + '%'
     rows = FileLinkMap.query.filter(
         FileLinkMap.deleted_at.is_(None),
         (
             FileLinkMap.source_path == monitor_root
         ) | (
-            FileLinkMap.source_path.like(root_like)
+            FileLinkMap.source_path.like(root_like, escape='\\')
         ) | (
             FileLinkMap.dest_path == monitor_root
         ) | (
-            FileLinkMap.dest_path.like(root_like)
+            FileLinkMap.dest_path.like(root_like, escape='\\')
         )
     ).all()
 
@@ -2223,6 +2271,46 @@ def finish_job(row, ok, message):
         row.lease_owner = None
         row.lease_expires_at = None
     db.session.commit()
+    if row.status in {'success', 'failed', 'cancelled'}:
+        try:
+            prune_finished_jobs()
+        except Exception:
+            db.session.rollback()
+
+
+def prune_finished_jobs():
+    """Trim finished queue history by age and by keep-last count."""
+    finished_status = ('success', 'failed', 'cancelled')
+    try:
+        retention_days = _clamp_int(get_config('job_queue_retention_days', '7'), 1, 3650)
+        keep_max = _clamp_int(get_config('job_queue_max_finished', '200'), 20, 10000)
+    except Exception:
+        retention_days, keep_max = 7, 200
+    now = datetime.now(UTC)
+    cutoff = now - timedelta(days=retention_days)
+    deleted = JobQueue.query.filter(
+        JobQueue.status.in_(finished_status),
+        JobQueue.finished_at.is_not(None),
+        JobQueue.finished_at < cutoff,
+    ).delete(synchronize_session=False)
+    keep_ids = [
+        row[0] for row in JobQueue.query
+        .with_entities(JobQueue.id)
+        .filter(JobQueue.status.in_(finished_status))
+        .order_by(JobQueue.id.desc())
+        .limit(keep_max)
+        .all()
+    ]
+    if keep_ids:
+        deleted += JobQueue.query.filter(
+            JobQueue.status.in_(finished_status),
+            ~JobQueue.id.in_(keep_ids),
+        ).delete(synchronize_session=False)
+    else:
+        deleted += JobQueue.query.filter(JobQueue.status.in_(finished_status)).delete(synchronize_session=False)
+    if deleted:
+        db.session.commit()
+    return deleted
 
 
 def request_stop_queued_job(job_id):
@@ -2323,12 +2411,7 @@ def run_cron_job(job_id):
                     FileLinkMap.query.filter(FileLinkMap.id.in_(old_map_ids)).delete(synchronize_session=False)
                 db.session.commit()
                 recycle_count = clean_recycle_bin()
-                queue_count = JobQueue.query.filter(
-                    JobQueue.status.in_(('success', 'failed', 'cancelled')),
-                    JobQueue.finished_at.is_not(None),
-                    JobQueue.finished_at < cutoff,
-                ).delete(synchronize_session=False)
-                db.session.commit()
+                queue_count = prune_finished_jobs()
                 msg = f'清理 {retention} 天前日志：操作 {op_count}，执行 {exec_count}，待确认 {pending_count}，已删除映射 {len(old_map_ids)}，后台任务 {queue_count}，回收站 {recycle_count}'
                 log_operation('cron_executed', 'CronJob', job.id, job.name, msg)
                 return True, msg
@@ -2553,6 +2636,11 @@ def init_defaults():
         if row.key in LEGACY_DEV_CONFIG_KEYS:
             db.session.delete(row)
             changed = True
+    # Expand the untouched legacy default extension list to common video formats.
+    legacy_ext_row = AppConfig.query.filter_by(key='default_extensions').first()
+    if legacy_ext_row and str(legacy_ext_row.value or '').strip() == LEGACY_DEFAULT_EXTENSIONS:
+        legacy_ext_row.value = DEFAULT_EXTENSIONS
+        changed = True
     if changed:
         db.session.commit()
 

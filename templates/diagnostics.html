@@ -4,20 +4,17 @@
 <div class="page-head">
   <h3 class="mb-0">系统诊断</h3>
   <div class="page-actions">
-    <button class="btn btn-outline-secondary" type="button" data-help-target="pageHelp" aria-expanded="false"><i class="fa-solid fa-circle-info me-1"></i><span class="help-toggle-label">页面说明</span></button>
     <a class="btn btn-brand" href="/diagnostics/support-bundle?panel_view={{ panel_view or 'overview' }}"><i class="fa-solid fa-file-zipper me-1"></i>导出支持包</a>
   </div>
 </div>
 
-<div id="pageHelp" class="section-card mb-3 d-none"><div class="section-muted">用于检查环境状态、运行中任务和自动关联指标；建议先看总览，再进入自动关联诊断。</div></div>
-
-<div class="section-card mb-3">
-  <div class="section-title mb-2">支持包说明</div>
-  <div class="section-muted">
+<details class="section-card mb-3">
+  <summary class="section-title">支持包说明（点击展开）</summary>
+  <div class="section-muted mt-2">
     “导出支持包”用于一键打包当前系统诊断信息（如环境检查结果、关键统计、最近日志与执行记录）以便排障。
     支持包会对敏感配置做脱敏处理（显示为 <code>***</code>），且它不是数据库备份，不能替代备份恢复。
   </div>
-</div>
+</details>
 
 <div class="section-card mb-3">
   <div class="section-title mb-2">显示视图</div>
@@ -71,7 +68,7 @@
           {% for r in running_rows %}
             <tr>
               <td>{{ r.id }}</td><td>{{ r.job_name }}</td><td>{{ r.job_type }}</td><td>{{ r.source }}</td><td>{{ r.elapsed_seconds }} 秒</td>
-              <td><form class="d-inline" action="/executions/stop/{{ r.id }}" method="POST" onsubmit="return confirm('确认停止该任务？任务将在当前步骤结束后退出。')"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-sm btn-outline-warning">停止</button></form></td>
+              <td><form class="d-inline" action="/executions/stop/{{ r.id }}" method="POST" data-confirm="确认停止该任务？任务将在当前步骤结束后退出。"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-sm btn-outline-warning">停止</button></form></td>
             </tr>
           {% endfor %}
         {% else %}
@@ -114,7 +111,7 @@
               <td>{% if b.ok %}<span class="badge text-bg-success">通过</span>{% else %}<span class="badge text-bg-danger">异常</span>{% endif %}</td>
               <td>
                 <a class="btn btn-sm btn-outline-secondary" href="/diagnostics/backup/restore-preview/{{ b.name }}">预览</a>
-                <form class="d-inline js-ajax-form" action="/diagnostics/backup/restore/{{ b.name }}" method="POST" onsubmit="return confirm('确认恢复该备份？当前数据库将被覆盖。')">
+                <form class="d-inline js-ajax-form" action="/diagnostics/backup/restore/{{ b.name }}" method="POST" data-confirm="确认恢复该备份？当前数据库将被覆盖。">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                   <input type="hidden" name="critical_passphrase" value="">
                   <button class="btn btn-sm btn-outline-warning">恢复</button>

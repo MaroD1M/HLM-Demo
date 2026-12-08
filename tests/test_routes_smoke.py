@@ -644,7 +644,7 @@ def test_hardlink_page_shows_preflight_action():
     assert resp.status_code == 200
     text = resp.get_data(as_text=True)
     assert '预览' in text
-    assert '立即执行一次' in text
+    assert '立即执行' in text
     with app.app_context():
         from app import HardlinkTask, db
         task = db.session.get(HardlinkTask, task_id)
@@ -840,3 +840,94 @@ def test_settings_save_new_backfill_performance_keys():
             set_config('backfill_deep_budget_seconds', old_budget)
             set_config('backfill_failure_retention_days', old_retention)
             set_config('mapping_reset_cooldown_seconds', old_cooldown)
+
+
+def test_hardlink_list_pagination():
+    import uuid
+
+    token = uuid.uuid4().hex[:6]
+    names = [f'pgtest-{token}-{i:02d}' for i in range(1, 13)]
+    with app.app_context():
+        from app import HardlinkTask, db
+        rows = [
+            HardlinkTask(name=n, source_dir='/tmp/s', dest_dir='/tmp/d', extensions='.mkv', exclude_dirs='sample')
+            for n in names
+        ]
+        db.session.add_all(rows)
+        db.session.commit()
+        ids = [r.id for r in rows]
+    try:
+        client = _client()
+        page1 = client.get(f'/hardlink?q=pgtest-{token}&per_page=10&page=1')
+        text1 = page1.get_data(as_text=True)
+        assert page1.status_code == 200
+        assert names[11] in text1 and names[2] in text1
+        assert names[0] not in text1 and names[1] not in text1
+        assert '第 1 / 2 页' in text1
+
+        page2 = client.get(f'/hardlink?q=pgtest-{token}&per_page=10&page=2')
+        text2 = page2.get_data(as_text=True)
+        assert page2.status_code == 200
+        assert names[0] in text2 and names[1] in text2
+        assert names[11] not in text2
+    finally:
+        with app.app_context():
+            from app import HardlinkTask, db
+            HardlinkTask.query.filter(HardlinkTask.id.in_(ids)).delete(synchronize_session=False)
+            db.session.commit()
+
+
+def test_delete_pending_pagination():
+    import uuid
+
+    token = uuid.uuid4().hex[:6]
+    with app.app_context():
+        from app import HardlinkTask, DeleteMonitorTask, FileLinkMap, DeletePendingAction, db
+        task = HardlinkTask(
+            name=f'pg-{token}', source_dir='/tmp/s', dest_dir='/tmp/d', extensions='.mkv', exclude_dirs='sample',
+        )
+        db.session.add(task)
+        db.session.flush()
+        monitor = DeleteMonitorTask(name=f'pg-mon-{token}', directory='/tmp')
+        db.session.add(monitor)
+        db.session.flush()
+        mapping = FileLinkMap(task_id=task.id, source_path=f'/tmp/src-{token}', dest_path=f'/tmp/dst-{token}')
+        db.session.add(mapping)
+        db.session.flush()
+        rows = [
+            DeletePendingAction(
+                task_id=monitor.id,
+                file_map_id=mapping.id,
+                deleted_path=f'/tmp/pg-{token}-{i:02d}',
+                torrent_hash=f'{token}{i:02d}',
+                match_by='no_match',
+                status='pending',
+                reason=f'pg-{token}',
+            )
+            for i in range(12)
+        ]
+        db.session.add_all(rows)
+        db.session.commit()
+        task_id = task.id
+        monitor_id = monitor.id
+    try:
+        client = _client()
+        page1 = client.get(f'/delete-monitor?pending_q=pg-{token}&per_page=10&page=1')
+        text1 = page1.get_data(as_text=True)
+        assert page1.status_code == 200
+        assert '第 1 / 2 页' in text1
+        assert text1.count('name="pending_ids"') == 10
+
+        page2 = client.get(f'/delete-monitor?pending_q=pg-{token}&per_page=10&page=2')
+        text2 = page2.get_data(as_text=True)
+        assert page2.status_code == 200
+        assert '第 2 / 2 页' in text2
+        assert text2.count('name="pending_ids"') == 2
+    finally:
+        with app.app_context():
+            from app import HardlinkTask, DeleteMonitorTask, FileLinkMap, DeletePendingAction, db
+            DeletePendingAction.query.filter_by(task_id=monitor_id).delete(synchronize_session=False)
+            FileLinkMap.query.filter_by(task_id=task_id).delete(synchronize_session=False)
+            HardlinkTask.query.filter_by(id=task_id).delete(synchronize_session=False)
+            DeleteMonitorTask.query.filter_by(id=monitor_id).delete(synchronize_session=False)
+            db.session.commit()

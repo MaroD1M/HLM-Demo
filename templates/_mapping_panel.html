@@ -1,6 +1,5 @@
 {% if (panel_view or 'mapping') == 'mapping' %}
     <div class="section-title mb-2">文件映射（关联关系）<i class="fa-solid fa-circle-info hint-icon" data-bs-toggle="tooltip" title="支持单条/批量快速或深度重试、失败计数重置、批量删除和全选筛选结果。来源为“待判定”时，删除联动会先保护处理。"></i></div>
-    <div class="section-muted mb-2">支持单条/批量快速或深度重试、失败计数重置与批量删除；默认处理当前页勾选项，也可全选筛选结果。</div>
             <form id="mapBulkForm" action="/mapping/link/bulk-delete" method="POST" class="d-none js-ajax-form" data-target="mappingPanel">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       </form>
@@ -12,35 +11,47 @@
         <input type="hidden" name="retry_mode" id="mapRetryMode" value="fast">
       </form>
       <input type="hidden" id="mapFilteredTotal" value="{{ map_total }}">
-      <div class="mb-2 d-flex gap-2 flex-wrap">
-        <span id="mapSelectionTip" class="badge text-bg-secondary align-self-center">已选本页 0 项</span>
-        <button type="button" class="btn btn-sm btn-outline-primary" onclick="selectAllFiltered()">全选筛选结果 ({{ map_total }})</button>
-        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="selectAllCurrentPage('map-check')">全选本页</button>
-        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="clearSelection('map-check')">取消全选</button>
-        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="invertCurrentPage('map-check')">反选本页</button>
-        <button type="button" class="btn btn-sm btn-outline-danger" onclick="submitBulkSelection('mapBulkForm','map-check','map_ids','确认批量删除选中的映射记录？仅删除数据库映射，不删除真实文件。')">批量删除映射</button>
-        <button type="button" class="btn btn-sm btn-outline-warning" onclick="submitBulkSelection('mapResetForm','map-check','map_ids','确认批量重置选中的映射失败计数？')">批量重置失败计数</button>
-        <a class="badge text-bg-secondary align-self-center" href="/settings#processStatusCard" data-process-badge="worker">Worker 检查中</a>
+      <div class="mb-2 d-flex gap-2 flex-wrap align-items-center">
+        <span id="mapSelectionTip" class="badge text-bg-secondary">已选本页 0 项</span>
         <div class="dropdown d-inline-block">
-          <button type="button" class="btn btn-sm btn-outline-success dropdown-toggle" data-bs-toggle="dropdown" data-process-requires="worker">批量映射重试</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">选择</button>
           <ul class="dropdown-menu">
-            <li><button type="button" class="dropdown-item" onclick="submitBulkRetry('fast')">快速重试</button></li>
-            <li><button type="button" class="dropdown-item" onclick="submitBulkRetry('deep')">深度重试</button></li>
+            <li><button type="button" class="dropdown-item" onclick="selectAllFiltered()">全选筛选结果 ({{ map_total }})</button></li>
+            <li><button type="button" class="dropdown-item" onclick="selectAllCurrentPage('map-check')">全选本页</button></li>
+            <li><button type="button" class="dropdown-item" onclick="clearSelection('map-check')">取消全选</button></li>
+            <li><button type="button" class="dropdown-item" onclick="invertCurrentPage('map-check')">反选本页</button></li>
           </ul>
         </div>
+        <span id="mapBulkActions" class="d-flex gap-2 flex-wrap" hidden>
+          <div class="dropdown d-inline-block">
+            <button type="button" class="btn btn-sm btn-outline-danger dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">批量操作</button>
+            <ul class="dropdown-menu">
+              <li><button type="button" class="dropdown-item" onclick="submitBulkSelection('mapBulkForm','map-check','map_ids','确认批量删除选中的映射记录？仅删除数据库映射，不删除真实文件。')">删除映射</button></li>
+              <li><button type="button" class="dropdown-item" onclick="submitBulkSelection('mapResetForm','map-check','map_ids','确认批量重置选中的映射失败计数？')">重置失败计数</button></li>
+            </ul>
+          </div>
+          <div class="dropdown d-inline-block">
+            <button type="button" class="btn btn-sm btn-outline-success dropdown-toggle" data-bs-toggle="dropdown" data-process-requires="worker">批量映射重试</button>
+            <ul class="dropdown-menu">
+              <li><button type="button" class="dropdown-item" onclick="submitBulkRetry('fast')">快速重试</button></li>
+              <li><button type="button" class="dropdown-item" onclick="submitBulkRetry('deep')">深度重试</button></li>
+            </ul>
+          </div>
+        </span>
+        <a class="badge text-bg-secondary align-self-center" href="/settings#processStatusCard" data-process-badge="worker">Worker 检查中</a>
       </div>
 
       <div class="table-responsive table-shell">
-        <table class="table table-sm align-middle table-fixed mapping-table table-grid">
-          <thead><tr><th class="col-narrow"><input type="checkbox" onclick="toggleAllByClass('map-check', this.checked)"></th><th class="col-wide">源文件</th><th class="col-wide">目标文件</th><th class="col-mid">状态</th><th class="col-mid">回填</th><th class="col-mid">种子</th><th class="col-actions">操作</th></tr></thead>
+        <table class="table table-sm align-middle table-fixed mapping-table table-grid list-card-table">
+          <thead><tr><th class="col-narrow"><input type="checkbox" aria-label="全选本页映射" onclick="toggleAllByClass('map-check', this.checked)"></th><th class="col-wide">源文件</th><th class="col-wide">目标文件</th><th class="col-mid">状态</th><th class="col-mid">回填</th><th class="col-mid">种子</th><th class="col-actions">操作</th></tr></thead>
           <tbody>
             {% if mappings %}
               {% for m in mappings %}
               <tr>
-                <td><input class="form-check-input map-check" type="checkbox" value="{{ m.id }}"></td>
-                <td class="wrap-any"><small>{{ m.source_path }}</small></td>
-                <td class="wrap-any"><small>{{ m.dest_path }}</small></td>
-                <td>
+                <td class="check-cell"><input class="form-check-input map-check" type="checkbox" value="{{ m.id }}"></td>
+                <td class="wrap-any" data-label="源文件"><small>{{ m.source_path }}</small></td>
+                <td class="wrap-any" data-label="目标文件"><small>{{ m.dest_path }}</small></td>
+                <td data-label="状态">
                   <div class="d-flex flex-wrap gap-1">
                     {% set st = (m.source_type or 'manual') %}
                     {% if st == 'downloader' %}
@@ -53,7 +64,7 @@
                     {% if m.torrent_hash %}<span class="badge text-bg-success">已关联</span>{% else %}<span class="badge text-bg-secondary">未关联</span>{% endif %}
                   </div>
                 </td>
-                <td>
+                <td data-label="回填">
                   <div>
                     {% if (m.backfill_fail_count or 0) > 2 %}
                       <span class="badge text-bg-danger">{{ m.backfill_fail_count or 0 }}</span>
@@ -65,7 +76,7 @@
                   </div>
                   <small class="text-muted">{{ fmt_dt(m.backfill_last_attempt_at) if m.backfill_last_attempt_at else '上次失败 -' }}</small>
                 </td>
-                <td class="wrap-any col-hash">
+                <td class="wrap-any col-hash" data-label="种子">
                   <small class="text-muted">#{{ m.downloader_id or '-' }}</small>
                   <div class="d-flex align-items-center gap-1 mapping-seed-row">
                     <code class="hash-ellipsis" title="{{ m.torrent_hash or '-' }}">{% if m.torrent_hash and m.torrent_hash|length > 10 %}{{ m.torrent_hash[:10] }}…{% else %}{{ m.torrent_hash or '-' }}{% endif %}</code>
@@ -91,7 +102,7 @@
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="tooltip" title="将该记录失败计数清零并清空上次失败时间">重置失败计数</button>
                   </form>
-                  <form action="/mapping/link/delete" method="POST" class="m-0 js-ajax-form" data-target="mappingPanel" onsubmit="return confirm('确认删除该映射记录？仅删除数据库映射，不删除真实文件。')">
+                  <form action="/mapping/link/delete" method="POST" class="m-0 js-ajax-form" data-target="mappingPanel" data-confirm="确认删除该映射记录？仅删除数据库映射，不删除真实文件。">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     <input type="hidden" name="map_id" value="{{ m.id }}">
                     <button class="btn btn-sm btn-outline-danger" data-bs-toggle="tooltip" title="仅删除映射记录，不删除真实文件">删除映射</button>
@@ -100,7 +111,7 @@
               </tr>
               {% endfor %}
             {% else %}
-              <tr><td colspan="7"><div class="empty-state"><i class="fa-regular fa-folder-open"></i>暂无映射记录，先执行硬链接任务后会自动生成。</div></td></tr>
+              <tr><td colspan="7"><div class="empty-state"><i class="fa-regular fa-folder-open"></i>暂无映射记录，先执行硬链接任务后会自动生成。<div class="mt-2"><a class="btn btn-sm btn-outline-primary" href="/hardlink">前往硬链接任务</a></div></div></td></tr>
             {% endif %}
           </tbody>
         </table>
@@ -116,32 +127,38 @@
 
 {% if (panel_view or 'mapping') == 'cache' %}
     <div class="section-title mb-2">硬链接缓存（命中后跳过）<i class="fa-solid fa-circle-info hint-icon" data-bs-toggle="tooltip" title="支持单条删除、批量删除、全选筛选结果和全选本页。"></i></div>
-    <div class="section-muted mb-2">用于管理跳过记录，删除后文件可再次参与硬链接；默认处理当前页勾选项，也可全选筛选结果。</div>
             <form id="cacheBulkForm" action="/mapping/cache/bulk-delete" method="POST" class="d-none js-ajax-form" data-target="mappingPanel">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       </form>
       <input type="hidden" id="cacheFilteredTotal" value="{{ cache_total }}">
-      <div class="mb-2 d-flex gap-2 flex-wrap">
-        <span id="cacheSelectionTip" class="badge text-bg-secondary align-self-center">已选本页 0 项</span>
-        <button type="button" class="btn btn-sm btn-outline-primary" onclick="selectAllCacheFiltered()">全选筛选结果 ({{ cache_total }})</button>
-        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="selectAllCurrentPage('cache-check')">全选本页</button>
-        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="clearSelection('cache-check')">取消全选</button>
-        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="invertCurrentPage('cache-check')">反选本页</button>
-        <button type="button" class="btn btn-sm btn-outline-danger" onclick="submitBulkSelection('cacheBulkForm','cache-check','cache_ids','确认批量删除选中的缓存记录？删除后这些源文件可再次硬链接。')">批量删除缓存</button>
+      <div class="mb-2 d-flex gap-2 flex-wrap align-items-center">
+        <span id="cacheSelectionTip" class="badge text-bg-secondary">已选本页 0 项</span>
+        <div class="dropdown d-inline-block">
+          <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">选择</button>
+          <ul class="dropdown-menu">
+            <li><button type="button" class="dropdown-item" onclick="selectAllCacheFiltered()">全选筛选结果 ({{ cache_total }})</button></li>
+            <li><button type="button" class="dropdown-item" onclick="selectAllCurrentPage('cache-check')">全选本页</button></li>
+            <li><button type="button" class="dropdown-item" onclick="clearSelection('cache-check')">取消全选</button></li>
+            <li><button type="button" class="dropdown-item" onclick="invertCurrentPage('cache-check')">反选本页</button></li>
+          </ul>
+        </div>
+        <span id="cacheBulkActions" class="d-flex gap-2 flex-wrap" hidden>
+          <button type="button" class="btn btn-sm btn-outline-danger" onclick="submitBulkSelection('cacheBulkForm','cache-check','cache_ids','确认批量删除选中的缓存记录？删除后这些源文件可再次硬链接。')">批量删除缓存</button>
+        </span>
       </div>
 
       <div class="table-responsive table-shell">
-        <table class="table table-sm align-middle table-fixed cache-table table-grid">
-          <thead><tr><th><input type="checkbox" onclick="toggleAllByClass('cache-check', this.checked)"></th><th>源文件</th><th>目标文件</th><th>操作</th></tr></thead>
+        <table class="table table-sm align-middle table-fixed cache-table table-grid list-card-table">
+          <thead><tr><th><input type="checkbox" aria-label="全选本页缓存" onclick="toggleAllByClass('cache-check', this.checked)"></th><th>源文件</th><th>目标文件</th><th>操作</th></tr></thead>
           <tbody>
             {% if caches %}
               {% for c in caches %}
               <tr>
-                <td><input class="form-check-input cache-check" type="checkbox" value="{{ c.id }}"></td>
-                <td class="wrap-any"><small>{{ c.source_path }}</small></td>
-                <td class="wrap-any"><small>{{ c.dest_path }}</small></td>
+                <td class="check-cell"><input class="form-check-input cache-check" type="checkbox" value="{{ c.id }}"></td>
+                <td class="wrap-any" data-label="源文件"><small>{{ c.source_path }}</small></td>
+                <td class="wrap-any" data-label="目标文件"><small>{{ c.dest_path }}</small></td>
                 <td>
-                  <form action="/mapping/cache/delete" method="POST" class="js-ajax-form" data-target="mappingPanel" onsubmit="return confirm('确认删除该缓存记录？删除后该源文件可再次参与硬链接。')">
+                  <form action="/mapping/cache/delete" method="POST" class="js-ajax-form" data-target="mappingPanel" data-confirm="确认删除该缓存记录？删除后该源文件可再次参与硬链接。">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     <input type="hidden" name="source_path" value="{{ c.source_path }}">
                     <button class="btn btn-sm btn-outline-danger">删除缓存</button>
@@ -150,7 +167,7 @@
               </tr>
               {% endfor %}
             {% else %}
-              <tr><td colspan="4"><div class="empty-state"><i class="fa-regular fa-folder"></i>暂无缓存记录。</div></td></tr>
+              <tr><td colspan="4"><div class="empty-state"><i class="fa-regular fa-folder"></i>暂无缓存记录。<div class="mt-2"><a class="btn btn-sm btn-outline-primary" href="/hardlink">前往硬链接任务</a></div></div></td></tr>
             {% endif %}
           </tbody>
         </table>

@@ -19,12 +19,12 @@
 
   <div id="section-basic" class="section-title mb-2">基础设置</div>
   <div class="row g-3">
-    <div class="col-md-6 section-subcard"><label class="form-label">任务名称</label><input class="form-control" name="name"  required></div>
-    <div class="col-md-6 section-subcard"><label class="form-label">扩展名白名单</label><input class="form-control" name="extensions" value="{{ default_extensions }}"></div>
+    <div class="col-md-6 section-subcard"><label class="form-label">任务名称</label><input class="form-control" name="name" maxlength="100" required></div>
+    <div class="col-md-6 section-subcard"><label class="form-label">扩展名白名单</label><input class="form-control" name="extensions" maxlength="500" value="{{ default_extensions }}"><div class="form-text">文件名可任意，只要扩展名在列表内即可；支持 .mkv / mkv / *.mkv，逗号或空格分隔，按最后一段扩展名匹配（如 1.MP42.MP4 视为 .mp4）。</div></div>
     <div class="col-md-6 section-subcard"><label class="form-label">源目录</label><input class="form-control" name="source_dir"  required></div>
     <div class="col-md-6 section-subcard"><label class="form-label">目标目录</label><input class="form-control" name="dest_dir"  required></div>
-    <div class="col-md-6 section-subcard"><label class="form-label">排除目录</label><input class="form-control" name="exclude_dirs" value="{{ default_exclude_dirs }}"></div>
-    <div class="col-md-6 section-subcard"><label class="form-label">排除扩展名</label><input class="form-control" name="exclude_extensions" value="" placeholder=".nfo,.jpg"></div>
+    <div class="col-md-6 section-subcard"><label class="form-label">排除目录</label><input class="form-control" name="exclude_dirs" maxlength="500" value="{{ default_exclude_dirs }}"></div>
+    <div class="col-md-6 section-subcard"><label class="form-label">排除扩展名</label><input class="form-control" name="exclude_extensions" maxlength="500" value="" placeholder=".nfo,.jpg"></div>
     <div class="col-md-6 section-subcard"><label class="form-label">最小文件年龄(秒)</label><input class="form-control" type="number" name="min_file_age_seconds" value="300"></div>
 
     <div class="col-12 section-subcard">
@@ -59,6 +59,6 @@
     <div class="col-md-6 section-subcard"><label class="form-label">单次最大删除</label><input class="form-control" type="number" name="delete_max_deletes_per_run" value="20" min="1"></div>
   </div>
 
-  <div class="settings-actions mt-4"><button class="btn btn-brand" type="submit">保存任务</button><a class="btn btn-outline-secondary" href="/hardlink">取消</a><a class="btn btn-outline-primary" href="/hardlink">返回任务列表</a></div>
+  <div class="settings-actions mt-4"><button class="btn btn-brand" type="submit">保存任务</button><a class="btn btn-outline-secondary" href="/hardlink">取消</a></div>
 </form>
 {% endblock %}

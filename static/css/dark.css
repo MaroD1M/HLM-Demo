@@ -4,6 +4,7 @@
   --paper: #0d1117;
   --panel: #161b22;
   --line: #30363d;
+  --line-soft: #2a333d;
   --brand: #2dd4bf;
   --brand2: #60a5fa;
   --accent: #fbbf24;
@@ -213,4 +214,24 @@
 [data-theme="dark"] .cron-table .col-actions {
   background: transparent !important;
   box-shadow: none !important;
+}
+
+/* Background job panel + settings nav */
+[data-theme="dark"] .job-section-title,
+[data-theme="dark"] .job-history-summary {
+  color: var(--ink);
+}
+
+[data-theme="dark"] .job-empty i {
+  color: #4ade80;
+}
+
+[data-theme="dark"] .settings-nav {
+  background: var(--panel);
+  border-color: var(--line);
+}
+
+[data-theme="dark"] .settings-nav a {
+  color: var(--muted);
+  border-color: var(--line);
 }

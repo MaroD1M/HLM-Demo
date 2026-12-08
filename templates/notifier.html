@@ -4,15 +4,7 @@
 <div class="page-head">
   <h3 class="mb-0">通知器</h3>
   <div class="page-actions">
-    <button class="btn btn-outline-secondary" type="button" data-help-target="pageHelp" aria-expanded="false"><i class="fa-solid fa-circle-info me-1"></i><span class="help-toggle-label">页面说明</span></button>
-    <button class="btn btn-brand" data-bs-toggle="modal" data-bs-target="#addNotifierModal">新增</button>
-  </div>
-</div>
-
-<div id="pageHelp" class="section-card mb-3 d-none">
-  <div class="section-muted">
-    通知器用于 Telegram 通知，建议先新增后点击测试验证。
-    <i class="fa-solid fa-circle-info hint-icon ms-1" data-bs-toggle="tooltip" title="可先用小样本任务验证流程，再应用到正式目录"></i>
+    <button class="btn btn-brand" data-bs-toggle="modal" data-bs-target="#addNotifierModal">新建</button>
   </div>
 </div>
 
@@ -24,8 +16,8 @@
       <form class="js-ajax-form" data-target="notifierJobsPanel" action="/notifier/add" method="POST">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <div class="modal-header">
-          <h5 class="modal-title">新增通知器</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          <h5 class="modal-title">新建通知器</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
         </div>
         <div class="modal-body">
           <div class="section-card mb-3">

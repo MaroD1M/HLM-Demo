@@ -4,11 +4,19 @@
 <div class="page-head">
   <h3 class="mb-0">系统设置</h3>
   <div class="page-actions">
-    <button class="btn btn-outline-secondary" type="button" data-help-target="pageHelp" aria-expanded="false"><i class="fa-solid fa-circle-info me-1"></i><span class="help-toggle-label">页面说明</span></button>
   </div>
 </div>
 
-<div id="pageHelp" class="section-card mb-3 d-none"><div class="section-muted">本页按功能分区保存；修改后可按分区保存或保存全部设置。</div></div>
+<nav class="settings-nav" aria-label="设置分区导航">
+  <a href="#settings-general">通用模板</a>
+  <a href="#settings-log">日志与清理</a>
+  <a href="#settings-delete">删除联动</a>
+  <a href="#settings-source">来源策略</a>
+  <a href="#settings-network">网络与通知</a>
+  <a href="#settings-backfill">自动关联</a>
+  <a href="#settings-backup">备份</a>
+  <a href="#settings-snapshot">配置快照</a>
+</nav>
 
 <div class="section-card mb-3" id="processStatusCard">
   <div class="section-title mb-2">后台服务（Worker / Scheduler）</div>
@@ -63,27 +71,28 @@
   <form class="js-ajax-form settings-grid" data-target="settingsPagePanel" action="/settings/save" method="POST">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
-    <div class="section-card mb-3">
+    <div class="section-card settings-section mb-3" id="settings-general">
       <div class="section-title mb-2">通用模板（新建任务默认值）</div>
       <div class="row g-3">
-        <div class="col-md-6 section-subcard"><label class="form-label">默认扩展名</label><input class="form-control" name="default_extensions" value="{{ settings.get('default_extensions', '.mkv,.mp4,.avi,.mov') }}"></div>
+        <div class="col-md-6 section-subcard"><label class="form-label">默认扩展名</label><input class="form-control" name="default_extensions" value="{{ settings.get('default_extensions','') }}"></div>
         <div class="col-md-6 section-subcard"><label class="form-label">默认排除目录</label><input class="form-control" name="default_exclude_dirs" value="{{ settings.get('default_exclude_dirs', 'sample,subs') }}"></div>
+        <div class="col-md-6 section-subcard"><label class="form-label">识别无扩展名视频</label><select class="form-select" name="video_content_sniffing_enabled"><option value="true" {% if settings.get('video_content_sniffing_enabled','true')=='true' %}selected{% endif %}>启用（按文件头判断）</option><option value="false" {% if settings.get('video_content_sniffing_enabled')=='false' %}selected{% endif %}>禁用</option></select><div class="form-text">用于扩展名缺失或未知、但实际是视频的文件。</div></div>
       </div>
-      <div class="settings-actions mt-3"><button class="btn btn-outline-primary" type="submit" name="save_scope" value="general_template">保存通用模板</button></div>
     </div>
 
-    <div class="section-card mb-3">
+    <div class="section-card settings-section mb-3" id="settings-log">
       <div class="section-title mb-2">日志与清理</div>
       <div class="row g-3">
         <div class="col-md-3 section-subcard"><label class="form-label">日志保留天数</label><input class="form-control" type="number" name="log_retention_days" value="{{ settings.get('log_retention_days', 30) }}"><div class="form-text">推荐 30-90 天，排障期可临时调高。</div></div>
         <div class="col-md-3 section-subcard"><label class="form-label">自动清理日志</label><select class="form-select" name="auto_clean_logs"><option value="true" {% if settings.get('auto_clean_logs')=='true' %}selected{% endif %}>启用</option><option value="false" {% if settings.get('auto_clean_logs')=='false' %}selected{% endif %}>禁用</option></select></div>
         <div class="col-md-3 section-subcard"><label class="form-label">应用日志单文件(MB)</label><input class="form-control" type="number" min="1" name="app_log_max_mb" value="{{ settings.get('app_log_max_mb', 10) }}"><div class="form-text">推荐 10-50MB。</div></div>
         <div class="col-md-3 section-subcard"><label class="form-label">应用日志保留文件数</label><input class="form-control" type="number" min="1" name="app_log_backup_count" value="{{ settings.get('app_log_backup_count', 5) }}"><div class="form-text">推荐 5-10 份。</div></div>
+        <div class="col-md-3 section-subcard"><label class="form-label">后台任务历史保留天数</label><input class="form-control" type="number" min="1" max="3650" name="job_queue_retention_days" value="{{ settings.get('job_queue_retention_days', 7) }}"><div class="form-text">首页“最近完成”仅保留该天数内的记录。</div></div>
+        <div class="col-md-3 section-subcard"><label class="form-label">后台任务历史最大条数</label><input class="form-control" type="number" min="20" max="10000" name="job_queue_max_finished" value="{{ settings.get('job_queue_max_finished', 200) }}"><div class="form-text">超出后自动清理最旧的已完成记录。</div></div>
       </div>
-      <div class="settings-actions mt-3"><button class="btn btn-outline-primary" type="submit" name="save_scope" value="log_cleanup">保存日志与清理</button></div>
     </div>
 
-    <div class="section-card mb-3">
+    <div class="section-card settings-section mb-3" id="settings-delete">
       <div class="section-title mb-2">删除联动与通知</div>
       <div class="row g-3">
         <div class="col-md-4 section-subcard"><label class="form-label">删种同时删文件</label><select class="form-select" name="delete_files_with_torrent"><option value="true" {% if settings.get('delete_files_with_torrent')=='true' %}selected{% endif %}>是</option><option value="false" {% if settings.get('delete_files_with_torrent')=='false' %}selected{% endif %}>否</option></select></div>
@@ -117,10 +126,9 @@
         <div class="col-md-4 section-subcard"><label class="form-label">熔断最小命中数</label><input class="form-control" type="number" min="1" name="delete_anomaly_min_candidates" value="{{ settings.get('delete_anomaly_min_candidates', 50) }}"></div>
         <div class="col-md-4 section-subcard"><label class="form-label">熔断缺失比例(%)</label><input class="form-control" type="number" min="1" max="100" name="delete_anomaly_max_ratio" value="{{ settings.get('delete_anomaly_max_ratio', 50) }}"><div class="form-text">默认 50%，仅在同时达到最小命中数时生效。</div></div>
       </div>
-      <div class="settings-actions mt-3"><button class="btn btn-outline-primary" type="submit" name="save_scope" value="delete_notify">保存删除联动与通知</button></div>
     </div>
 
-    <div class="section-card mb-3">
+    <div class="section-card settings-section mb-3" id="settings-source">
       <div class="section-title mb-2">来源感知联动策略</div>
       <div class="row g-3">
         <div class="col-md-6 section-subcard"><label class="form-label">手动文件：删除目标后删除源文件</label><select class="form-select" name="manual_dest_delete_delete_source"><option value="true" {% if settings.get('manual_dest_delete_delete_source','true')=='true' %}selected{% endif %}>开启</option><option value="false" {% if settings.get('manual_dest_delete_delete_source')=='false' %}selected{% endif %}>关闭</option></select></div>
@@ -130,20 +138,18 @@
         <div class="col-md-6 section-subcard"><label class="form-label">下载器文件：删除目标后删除种子</label><select class="form-select" name="downloader_dest_delete_delete_torrent"><option value="true" {% if settings.get('downloader_dest_delete_delete_torrent','true')=='true' %}selected{% endif %}>开启</option><option value="false" {% if settings.get('downloader_dest_delete_delete_torrent')=='false' %}selected{% endif %}>关闭</option></select></div>
         <div class="col-md-6 section-subcard"><label class="form-label">下载器文件：删除源文件后删除种子</label><select class="form-select" name="downloader_source_delete_delete_torrent"><option value="true" {% if settings.get('downloader_source_delete_delete_torrent','true')=='true' %}selected{% endif %}>开启</option><option value="false" {% if settings.get('downloader_source_delete_delete_torrent')=='false' %}selected{% endif %}>关闭</option></select></div>
       </div>
-      <div class="settings-actions mt-3"><button class="btn btn-outline-primary" type="submit" name="save_scope" value="source_policy">保存来源感知策略</button></div>
     </div>
 
-    <div class="section-card mb-3">
+    <div class="section-card settings-section mb-3" id="settings-network">
       <div class="section-title mb-2">网络与通知</div>
       <div class="row g-3">
         <div class="col-md-4 section-subcard"><label class="form-label">路径白名单根目录</label><input class="form-control" name="allowed_roots" value="{{ settings.get('allowed_roots','') }}" placeholder="/downloads,/media"><div class="form-text">多个目录用英文逗号分隔。</div></div>
         <div class="col-md-4 section-subcard"><label class="form-label">统一外网代理地址</label><input class="form-control" name="proxy_url" value="{{ settings.get('proxy_url','') }}" placeholder="http://host.docker.internal:7890"><div class="form-text">留空表示直连；容器内不要写 127.0.0.1。任务单独设置代理时优先使用任务代理。</div></div>
         <div class="col-md-4 section-subcard"><label class="form-label">Telegram API Base</label><input class="form-control" name="tg_api_base" value="{{ settings.get('tg_api_base','https://api.telegram.org') }}"></div>
       </div>
-      <div class="settings-actions mt-3"><button class="btn btn-outline-primary" type="submit" name="save_scope" value="network_notify">保存网络与通知</button></div>
     </div>
 
-    <div class="section-card mb-3">
+    <div class="section-card settings-section mb-3" id="settings-backfill">
       <div class="section-title mb-2">自动关联性能与匹配</div>
       <div class="row g-3">
         <div class="col-md-3 section-subcard"><label class="form-label">自动关联批次大小</label><input class="form-control" type="number" min="50" max="3000" name="backfill_batch_limit" value="{{ settings.get('backfill_batch_limit', 500) }}"><div class="form-text">推荐 300-800。</div></div>
@@ -169,29 +175,30 @@
           </details>
         </div>
       </div>
-      <div class="settings-actions mt-3"><button class="btn btn-outline-primary" type="submit" name="save_scope" value="backfill">保存自动关联配置</button></div>
     </div>
 
-    <div class="section-card mb-2">
+    <div class="section-card settings-section mb-2" id="settings-backup">
       <div class="section-title mb-2">备份</div>
       <div class="row g-3">
         <div class="col-md-8 section-subcard"><label class="form-label">数据库备份目录</label><input class="form-control" name="backup_dir" value="{{ settings.get('backup_dir','/app/data/backups') }}"></div>
         <div class="col-md-4 section-subcard"><label class="form-label">备份保留份数</label><input class="form-control" type="number" min="1" name="backup_keep_last" value="{{ settings.get('backup_keep_last', 7) }}"><div class="form-text">推荐 7-14 份。</div></div>
       </div>
-      <div class="settings-actions mt-3"><button class="btn btn-outline-primary" type="submit" name="save_scope" value="backup">保存备份配置</button></div>
     </div>
 
-    <div class="section-card mb-2">
+    <div class="section-card settings-section mb-2" id="settings-snapshot">
       <div class="section-title mb-2">配置快照</div>
-      <div class="alert alert-secondary py-2 mb-3">
-        <div><strong>功能说明：</strong>配置快照会保存“当前可导入配置”的完整副本，便于后续快速回滚。</div>
-        <ul class="mb-0 mt-1">
-          <li><strong>保存快照：</strong>记录当前设置状态，不会立即变更系统行为。</li>
-          <li><strong>回滚快照：</strong>将当前设置覆盖为快照内容，建议回滚后检查关键配置。</li>
-          <li><strong>删除快照：</strong>仅删除历史记录，不影响当前生效配置。</li>
-          <li><strong>保留策略：</strong>页面默认展示最近 10 条快照，可按需手动清理。</li>
-        </ul>
-      </div>
+      <details class="mb-3">
+        <summary class="small text-muted">快照说明（点击展开）</summary>
+        <div class="alert alert-secondary py-2 mb-0 mt-2">
+          <div><strong>功能说明：</strong>配置快照会保存“当前可导入配置”的完整副本，便于后续快速回滚。</div>
+          <ul class="mb-0 mt-1">
+            <li><strong>保存快照：</strong>记录当前设置状态，不会立即变更系统行为。</li>
+            <li><strong>回滚快照：</strong>将当前设置覆盖为快照内容，建议回滚后检查关键配置。</li>
+            <li><strong>删除快照：</strong>仅删除历史记录，不影响当前生效配置。</li>
+            <li><strong>保留策略：</strong>页面默认展示最近 10 条快照，可按需手动清理。</li>
+          </ul>
+        </div>
+      </details>
       <div class="row g-3">
         <div class="col-md-4 section-subcard"><label class="form-label">快照名称</label><input class="form-control" name="snapshot_label" placeholder="例如：release-20260523"></div>
         <div class="col-md-8 section-subcard"><label class="form-label">备注</label><input class="form-control" name="snapshot_note" placeholder="可选备注"></div>
@@ -210,11 +217,11 @@
                 <td>{{ fmt_dt(s.created_at) }}</td>
                 <td class="wrap-any">{{ s.note or '-' }}</td>
                 <td>
-                  <form class="d-inline js-ajax-form" action="/settings/snapshot/rollback/{{ s.id }}" method="POST" data-refresh-on-success="true" onsubmit="return confirm('确认回滚到该快照？当前配置将被覆盖。')">
+                  <form class="d-inline js-ajax-form" action="/settings/snapshot/rollback/{{ s.id }}" method="POST" data-refresh-on-success="true" data-confirm="确认回滚到该快照？当前配置将被覆盖。">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     <button class="btn btn-sm btn-outline-warning">回滚</button>
                   </form>
-                  <form class="d-inline js-ajax-form" action="/settings/snapshot/delete/{{ s.id }}" method="POST" data-refresh-on-success="true" onsubmit="return confirm('确认删除该快照？删除后不可恢复。')">
+                  <form class="d-inline js-ajax-form" action="/settings/snapshot/delete/{{ s.id }}" method="POST" data-refresh-on-success="true" data-confirm="确认删除该快照？删除后不可恢复。">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     <button class="btn btn-sm btn-outline-danger">删除</button>
                   </form>
@@ -229,9 +236,12 @@
       </div>
     </div>
 
-    <div class="mt-3 settings-actions">
-      <button class="btn btn-brand" type="submit">保存全部设置</button>
-      <a class="btn btn-outline-secondary" href="/settings/devops#version">安全与版本</a>
+    <div class="settings-savebar">
+      <span class="section-muted small">修改后点击保存生效</span>
+      <div class="d-flex gap-2">
+        <a class="btn btn-outline-secondary" href="/settings/devops#version">安全与版本</a>
+        <button class="btn btn-brand" type="submit" data-refresh-on-success="true">保存全部设置</button>
+      </div>
     </div>
   </form>
 </div>

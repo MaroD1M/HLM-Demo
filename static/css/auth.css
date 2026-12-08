@@ -22,6 +22,10 @@ body {
   backdrop-filter: blur(2px);
 }
 
+.auth-card-wide {
+  width: min(92vw, 560px);
+}
+
 .btn-brand {
   background: linear-gradient(120deg, var(--brand2), var(--brand));
   border: 0;

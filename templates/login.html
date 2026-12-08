@@ -15,7 +15,7 @@
   
 </head>
 <body>
-  <div class="card p-4">
+  <main class="card p-4">
     <h4 class="mb-1">Hardlink Manager</h4>
     <div class="text-muted mb-3">请输入账号密码继续</div>
     <div class="alert alert-secondary py-2" role="alert">
@@ -24,9 +24,11 @@
 
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% if messages %}
-        {% for category, message in messages %}
-          <div class="alert alert-{{ category }} py-2">{{ message }}</div>
-        {% endfor %}
+        <div role="alert" aria-live="polite">
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category }} py-2">{{ message }}</div>
+          {% endfor %}
+        </div>
       {% endif %}
     {% endwith %}
 
@@ -34,16 +36,17 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="next" value="{{ next_path or '/' }}">
       <div class="mb-3">
-        <label class="form-label">用户名</label>
-        <input class="form-control" name="username" autocomplete="username" required>
+        <label class="form-label" for="loginUsername">用户名</label>
+        <input class="form-control" id="loginUsername" name="username" autocomplete="username" required>
       </div>
       <div class="mb-3">
-        <label class="form-label">密码</label>
-        <input class="form-control" name="password" type="password" autocomplete="current-password" required>
+        <label class="form-label" for="loginPassword">密码</label>
+        <input class="form-control" id="loginPassword" name="password" type="password" autocomplete="current-password" required>
       </div>
       <div class="mb-3">
-        <label class="form-label">动态验证码（启用 2FA 后必填）</label>
-        <input class="form-control" name="otp" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="6 位数字">
+        <label class="form-label" for="loginOtp">动态验证码（启用 2FA 后填写）</label>
+        <input class="form-control" id="loginOtp" name="otp" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="6 位数字" aria-describedby="loginOtpHelp">
+        <div class="form-text" id="loginOtpHelp">未启用 2FA 时可留空。</div>
       </div>
       <div class="form-check mb-3">
         <input class="form-check-input" type="checkbox" name="remember_me" id="remember_me" checked>
@@ -51,6 +54,6 @@
       </div>
       <button class="btn btn-brand w-100" type="submit">登录</button>
     </form>
-  </div>
+  </main>
 </body>
 </html>

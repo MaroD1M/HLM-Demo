@@ -28,15 +28,19 @@
       </span>
     </div>
     <nav class="nav flex-column">
+      <div class="nav-group-label">概览</div>
       <a class="nav-link {% if request.path=='/' %}active{% endif %}" href="/"><i class="fa-solid fa-gauge"></i><span>仪表盘</span></a>
+      <div class="nav-group-label">任务</div>
       <a class="nav-link {% if request.path.startswith('/hardlink') %}active{% endif %}" href="/hardlink"><i class="fa-solid fa-link"></i><span>硬链接任务</span></a>
       <a class="nav-link {% if request.path.startswith('/delete-monitor') %}active{% endif %}" href="/delete-monitor"><i class="fa-solid fa-shield-halved"></i><span>疑似误删处理</span></a>
       <a class="nav-link {% if request.path.startswith('/cron') %}active{% endif %}" href="/cron"><i class="fa-regular fa-clock"></i><span>定时任务</span></a>
+      <div class="nav-group-label">配置</div>
       <a class="nav-link {% if request.path.startswith('/downloader') %}active{% endif %}" href="/downloader"><i class="fa-solid fa-download"></i><span>下载器</span></a>
       <a class="nav-link {% if request.path.startswith('/notifier') %}active{% endif %}" href="/notifier"><i class="fa-regular fa-bell"></i><span>通知器</span></a>
-      <a class="nav-link {% if request.path.startswith('/logs') %}active{% endif %}" href="/logs"><i class="fa-solid fa-list-check"></i><span>日志与执行</span></a>
       <a class="nav-link {% if request.path.startswith('/mapping') %}active{% endif %}" href="/mapping"><i class="fa-solid fa-diagram-project"></i><span>映射与缓存</span></a>
       <a class="nav-link {% if request.path.startswith('/recycle') %}active{% endif %}" href="/recycle"><i class="fa-solid fa-recycle"></i><span>回收站</span></a>
+      <div class="nav-group-label">系统</div>
+      <a class="nav-link {% if request.path.startswith('/logs') %}active{% endif %}" href="/logs"><i class="fa-solid fa-list-check"></i><span>日志与执行</span></a>
       <a class="nav-link {% if request.path=='/settings' %}active{% endif %}" href="/settings"><i class="fa-solid fa-gear"></i><span>系统设置</span></a>
       <a class="nav-link {% if request.path.startswith('/settings/devops') %}active{% endif %}" href="/settings/devops#version"><i class="fa-solid fa-shield-halved"></i><span>安全与版本</span></a>
       <a class="nav-link {% if request.path.startswith('/diagnostics') %}active{% endif %}" href="/diagnostics"><i class="fa-solid fa-stethoscope"></i><span>系统诊断</span></a>
@@ -69,6 +73,21 @@
     {% endwith %}
     {% block content %}{% endblock %}
   </main>
+</div>
+<div class="modal fade" id="hlmConfirmModal" tabindex="-1" aria-labelledby="hlmConfirmTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="hlmConfirmTitle">请确认</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+      <div class="modal-body" data-confirm-message>确认执行该操作？</div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+        <button type="button" class="btn btn-danger" data-confirm-accept>确认</button>
+      </div>
+    </div>
+  </div>
 </div>
 <script src="/static/vendor/bootstrap/bootstrap.bundle.min.js"></script>
 <script src="/static/vendor/htmx/htmx.min.js" defer></script>
@@ -143,6 +162,49 @@ window.HLMCopyBind=function(){
     });
   });
 };
+
+window.HLMConfirm=function(message){
+  return new Promise((resolve)=>{
+    const modalEl=document.getElementById('hlmConfirmModal');
+    if(!modalEl || !window.bootstrap){
+      resolve(window.confirm(message||'确认执行该操作？'));
+      return;
+    }
+    const msgEl=modalEl.querySelector('[data-confirm-message]');
+    if(msgEl) msgEl.textContent=String(message||'确认执行该操作？');
+    const okBtn=modalEl.querySelector('[data-confirm-accept]');
+    const inst=bootstrap.Modal.getOrCreateInstance(modalEl);
+    let settled=false;
+    const cleanup=()=>{
+      if(okBtn) okBtn.removeEventListener('click', onOk);
+      modalEl.removeEventListener('hidden.bs.modal', onHidden);
+    };
+    const onOk=()=>{ settled=true; cleanup(); inst.hide(); resolve(true); };
+    const onHidden=()=>{ cleanup(); if(!settled) resolve(false); };
+    if(okBtn) okBtn.addEventListener('click', onOk);
+    modalEl.addEventListener('hidden.bs.modal', onHidden);
+    inst.show();
+  });
+};
+
+document.addEventListener('submit', (e)=>{
+  const form=e.target;
+  if(!form || !form.matches || !form.matches('form')) return;
+  if(form.classList.contains('js-ajax-form')) return;
+  if(form.dataset.hlmConfirmed==='1'){ delete form.dataset.hlmConfirmed; return; }
+  const submitter=e.submitter;
+  const msg=form.getAttribute('data-confirm') || (submitter && submitter.getAttribute('data-confirm'));
+  if(!msg) return;
+  e.preventDefault();
+  window.HLMConfirm(msg).then((ok)=>{
+    if(!ok) return;
+    form.dataset.hlmConfirmed='1';
+    try{
+      if(typeof form.requestSubmit==='function'){ submitter ? form.requestSubmit(submitter) : form.requestSubmit(); }
+      else { form.submit(); }
+    }catch(_){ form.submit(); }
+  });
+}, true);
 
 window.HLMAjax={
   withState(action){
@@ -257,7 +319,7 @@ window.HLMAjax={
         const action=form.getAttribute('data-preserve-state')==='false' ? rawAction : window.HLMAjax.withState(rawAction);
         const method=((submitter && submitter.getAttribute('formmethod')) || formMethodAttr || (typeof form.method==='string' ? form.method : 'POST') || 'POST').toUpperCase();
         const confirmMsg=form.getAttribute('data-confirm') || (submitter && submitter.getAttribute('data-confirm'));
-        if(confirmMsg && !window.confirm(confirmMsg)) return;
+        if(confirmMsg && !(await window.HLMConfirm(confirmMsg))) return;
         const btn=submitter;
         const old=btn?btn.textContent:'';
         if(btn){btn.disabled=true;btn.textContent='处理中...';}
@@ -345,6 +407,7 @@ window.HLMTheme={
 window.HLMProcessStatus={
   _timer:null,
   refresh(){
+    if(document.hidden) return;
     if(!document.querySelector('[data-process-badge], [data-process-meta], [data-process-control]')) return;
     fetch('/api/runtime/processes',{headers:{'X-Requested-With':'XMLHttpRequest'}})
       .then((res)=>res.ok?res.json():null)
@@ -428,6 +491,12 @@ window.HLMInitTooltips=function(){
   document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((el)=>{
     if(el.dataset.tooltipBound==='1') return;
     el.dataset.tooltipBound='1';
+    const title=el.getAttribute('title')||'';
+    if(title && !el.getAttribute('aria-label')) el.setAttribute('aria-label', title);
+    const tag=(el.tagName||'').toLowerCase();
+    if(!el.hasAttribute('tabindex') && !['a','button','input','select','textarea'].includes(tag)){
+      el.setAttribute('tabindex','0');
+    }
     try{ new bootstrap.Tooltip(el); }catch(_){}
   });
 };

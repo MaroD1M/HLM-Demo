@@ -4,15 +4,34 @@ from datetime import datetime, UTC
 import base64
 import hashlib
 import os
+import re
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
 
+from core.constants import DEFAULT_EXCLUDE_DIRS, DEFAULT_EXTENSIONS
 from core.extensions import db
 
 ENCRYPTED_PREFIX = 'fernet:'
 LEGACY_ENCRYPTED_PREFIX = 'enc:'
 _KEY_CANDIDATE_CACHE = None
+
+
+def normalize_extension_token(token):
+    """Normalize a user-typed extension to a lowercase `.ext` form.
+
+    Accepts ".mp4", "mp4", "*.mp4"; returns '' for empty/invalid tokens.
+    """
+    text = str(token or '').strip().lower()
+    if not text:
+        return ''
+    if text.startswith('*.'):
+        text = text[1:]
+    elif text.startswith('*'):
+        text = text[1:]
+    if not text.startswith('.'):
+        text = f'.{text}'
+    return '' if text == '.' else text
 
 
 class HardlinkTask(db.Model):
@@ -22,9 +41,9 @@ class HardlinkTask(db.Model):
     name = db.Column(db.String(100), nullable=False)
     source_dir = db.Column(db.String(500), nullable=False)
     dest_dir = db.Column(db.String(500), nullable=False)
-    extensions = db.Column(db.String(500), default='.mkv,.mp4,.avi,.mov,.wmv,.flv')
+    extensions = db.Column(db.String(500), default=DEFAULT_EXTENSIONS)
     exclude_extensions = db.Column(db.String(500), default='')
-    exclude_dirs = db.Column(db.String(500), default='sample,subs')
+    exclude_dirs = db.Column(db.String(500), default=DEFAULT_EXCLUDE_DIRS)
     create_folder = db.Column(db.Boolean, default=True)
     use_cache = db.Column(db.Boolean, default=True)
     min_file_age_seconds = db.Column(db.Integer, default=300)
@@ -43,14 +62,29 @@ class HardlinkTask(db.Model):
     updated_at = db.Column(db.DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))
 
     def get_extensions_list(self):
-        raw = self.extensions or '.mkv,.mp4,.avi,.mov,.wmv,.flv'
-        return [e.strip().lower() for e in raw.split(',') if e.strip()]
+        raw = self.extensions or DEFAULT_EXTENSIONS
+        result = []
+        for token in re.split(r'[,\s;]+', raw):
+            ext = normalize_extension_token(token)
+            if ext and ext not in result:
+                result.append(ext)
+        return result
 
     def get_exclude_extensions_list(self):
-        return [e.strip().lower() for e in (self.exclude_extensions or '').split(',') if e.strip()]
+        result = []
+        for token in re.split(r'[,\s;]+', self.exclude_extensions or ''):
+            ext = normalize_extension_token(token)
+            if ext and ext not in result:
+                result.append(ext)
+        return result
 
     def get_exclude_dirs_list(self):
-        return [d.strip().lower() for d in (self.exclude_dirs or '').split(',') if d.strip()]
+        result = []
+        for token in re.split(r'[,;]+', self.exclude_dirs or ''):
+            name = token.strip().lower()
+            if name and name not in result:
+                result.append(name)
+        return result
 
     delete_downloader = db.relationship('Downloader', foreign_keys=[delete_downloader_id], lazy='joined')
     delete_notifier = db.relationship('Notifier', foreign_keys=[delete_notifier_id], lazy='joined')

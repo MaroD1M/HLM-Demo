@@ -4,17 +4,12 @@
 <div class="page-head">
   <h3 class="mb-0">日志与执行历史</h3>
   <div class="page-actions">
-    <button class="btn btn-outline-secondary" type="button" data-help-target="pageHelp" aria-expanded="false"><i class="fa-solid fa-circle-info me-1"></i><span class="help-toggle-label">页面说明</span></button>
-    <form action="/logs/clear" method="POST" onsubmit="return confirm('确认清空操作日志？该操作不可恢复。')" class="d-flex gap-2 align-items-center flex-wrap">
+    <form action="/logs/clear" method="POST" data-confirm="确认清空操作日志？该操作不可恢复。" class="d-flex gap-2 align-items-center flex-wrap">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <input class="form-control form-control-sm" style="width:180px" type="password" name="critical_passphrase" placeholder="关键口令(可选)">
+      {% if settings_passphrase_required %}<input class="form-control form-control-sm" style="width:180px" type="password" name="critical_passphrase" placeholder="关键口令">{% endif %}
       <button class="btn btn-outline-danger">清空操作日志</button>
     </form>
   </div>
-</div>
-
-<div id="pageHelp" class="section-card mb-3 d-none">
-  <div class="section-muted">支持按类型、结果与关键字筛选，可切换“操作日志/任务执行历史”。</div>
 </div>
 
 <div class="section-card mb-3">
@@ -29,9 +24,19 @@
   <div class="section-title mb-2">筛选条件</div>
   <form class="row g-2 js-ajax-filter" data-target="logsPanel" method="GET" action="/logs">
     <input type="hidden" name="panel_view" value="{{ panel_view or 'logs' }}">
-    <div class="col-md-2"><input class="form-control" name="q" value="{{ q or '' }}" placeholder="搜索消息 / 目标 / 类型"></div>
+    <div class="col-md-3"><input class="form-control" name="q" value="{{ q or '' }}" placeholder="搜索消息 / 目标 / 类型"></div>
+    {% if panel_view == 'executions' %}
     <div class="col-md-2"><input class="form-control" name="execution_id" value="{{ execution_id or '' }}" placeholder="执行ID"></div>
-    <div class="col-md-2">
+    <div class="col-md-3">
+      <select class="form-select" name="exec_status">
+        <option value="all" {% if (exec_status or 'all')=='all' %}selected{% endif %}>全部状态</option>
+        <option value="running" {% if exec_status=='running' %}selected{% endif %}>仅运行中</option>
+        <option value="failed" {% if exec_status=='failed' %}selected{% endif %}>仅失败</option>
+        <option value="success" {% if exec_status=='success' %}selected{% endif %}>仅成功</option>
+      </select>
+    </div>
+    {% else %}
+    <div class="col-md-3">
       <select class="form-select" name="op">
         <option value="">全部类型</option>
         {% for item, label in operation_options or [] %}
@@ -46,14 +51,7 @@
         <option value="fail" {% if success=='fail' %}selected{% endif %}>仅失败</option>
       </select>
     </div>
-    <div class="col-md-2">
-      <select class="form-select" name="exec_status">
-        <option value="all" {% if (exec_status or 'all')=='all' %}selected{% endif %}>执行历史：全部状态</option>
-        <option value="running" {% if exec_status=='running' %}selected{% endif %}>执行历史：仅运行中</option>
-        <option value="failed" {% if exec_status=='failed' %}selected{% endif %}>执行历史：仅失败</option>
-        <option value="success" {% if exec_status=='success' %}selected{% endif %}>执行历史：仅成功</option>
-      </select>
-    </div>
+    {% endif %}
     <div class="col-md-1">
       <select class="form-select" name="per_page" title="每页条数">
         {% for n in per_page_options or [10,20,50,100] %}
@@ -61,12 +59,14 @@
         {% endfor %}
       </select>
     </div>
-    <div class="col-md-1 d-flex gap-2"><button class="btn btn-brand w-100" type="submit">筛选</button></div>
-    <div class="col-md-1 d-flex gap-2"><a class="btn btn-outline-secondary w-100" href="/logs?panel_view={{ panel_view or 'logs' }}">重置</a></div>
+    <div class="col-md-2 d-flex gap-2"><button class="btn btn-brand w-100" type="submit">筛选</button><a class="btn btn-outline-secondary w-100" href="/logs?panel_view={{ panel_view or 'logs' }}">重置</a></div>
     <div class="col-12 d-flex gap-2 flex-wrap">
-      <a class="btn btn-sm btn-outline-warning" href="/logs?panel_view=logs&op=delete_pending_source&per_page={{ per_page or 20 }}&execution_id={{ execution_id or '' }}">待判定来源事件</a>
-      <a class="btn btn-sm btn-outline-danger" href="/logs?panel_view=logs&success=fail&per_page={{ per_page or 20 }}&execution_id={{ execution_id or '' }}">仅失败日志</a>
+      {% if panel_view == 'executions' %}
       <a class="btn btn-sm btn-outline-secondary" href="/logs?panel_view=executions&exec_status=running&per_page={{ per_page or 20 }}&execution_id={{ execution_id or '' }}">仅运行中任务</a>
+      {% else %}
+      <a class="btn btn-sm btn-outline-warning" href="/logs?panel_view=logs&op=delete_pending_source&per_page={{ per_page or 20 }}">待判定来源事件</a>
+      <a class="btn btn-sm btn-outline-danger" href="/logs?panel_view=logs&success=fail&per_page={{ per_page or 20 }}">仅失败日志</a>
+      {% endif %}
     </div>
   </form>
 </div>
@@ -124,7 +124,7 @@
   <div class="table-responsive table-shell">
     <table class="table align-middle table-grid">
       <thead>
-        <tr><th>开始时间</th><th>任务</th><th>来源</th><th>状态</th><th>耗时</th><th>消息</th></tr>
+        <tr><th>开始时间</th><th>任务</th><th>来源</th><th>状态</th><th>耗时</th><th>消息</th><th>操作</th></tr>
       </thead>
       <tbody>
         {% if executions %}
@@ -150,10 +150,23 @@
                 <small>{{ exec_msg }}</small>
               {% endif %}
             </td>
+            <td>
+              {% if e.status == 'running' %}
+              <form class="d-inline" action="/executions/stop/{{ e.id }}" method="POST" data-confirm="确认停止该任务？任务将在当前步骤结束后退出。">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn-sm btn-outline-warning" type="submit">停止</button>
+              </form>
+              {% else %}
+              <form class="d-inline" action="/executions/retry/{{ e.id }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn-sm btn-outline-primary" type="submit">重试</button>
+              </form>
+              {% endif %}
+            </td>
           </tr>
           {% endfor %}
         {% else %}
-          <tr><td colspan="6" class="text-muted">暂无任务执行历史</td></tr>
+          <tr><td colspan="7"><div class="empty-state"><i class="fa-regular fa-clock"></i>暂无任务执行历史</div></td></tr>
         {% endif %}
       </tbody>
     </table>

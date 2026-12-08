@@ -5,13 +5,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 import time
 
+from core.services.name_utils import basename_of, normalize_name
+
 
 def _norm(v):
-    return str(v or '').strip().lower()
+    return normalize_name(v)
 
 
 def _basename(v):
-    return Path(str(v or '')).name.lower()
+    return basename_of(v)
 
 
 
@@ -34,6 +36,8 @@ def _score_candidate(file_name, source_parent, torrent, normalize_path=None):
     source_folder = _norm(Path(source_parent).name) if source_parent else ''
 
     name_hit = bool(file_name and t_name and file_name in t_name)
+    file_stem = _norm(Path(file_name).stem) if file_name else ''
+    stem_hit = bool(file_stem and t_name and file_stem in t_name)
     path_hit = bool(source_parent and (source_parent in save_path or source_parent in content_path))
     folder_hit = bool(source_folder and t_name and source_folder == t_name)
     expected_content = f"{save_path.rstrip('/')}/{t_name}" if save_path and t_name else ''
@@ -50,6 +54,8 @@ def _score_candidate(file_name, source_parent, torrent, normalize_path=None):
         score += 50
     if name_hit:
         score += 35
+    elif stem_hit:
+        score += 15
     if folder_hit:
         score += 25
 

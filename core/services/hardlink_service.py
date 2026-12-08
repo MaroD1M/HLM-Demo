@@ -5,6 +5,8 @@ import hashlib
 from datetime import datetime, UTC
 from pathlib import Path
 
+from core.models import normalize_extension_token
+
 
 def is_file_stable(file_path: Path, min_age_seconds: int):
     stat = file_path.stat()
@@ -21,7 +23,104 @@ def file_key_of(file_path: Path):
     return digest, inode, stat.st_size, mtime
 
 
-def create_hardlink_for_file(task, file_path, cache_model, map_model, db, safe_unlink):
+def _extension_matches(filename_lower, suffix, ext):
+    # Multi-dot tokens (e.g. ".tar.gz") match the end of the full filename;
+    # single-dot tokens match only the final suffix.
+    if ext.count('.') >= 2:
+        return filename_lower.endswith(ext)
+    return suffix == ext
+
+
+def file_extension_allowed(file_path, allowed_exts, excluded_exts=()):
+    """Match a file by suffix (case-insensitive).
+
+    Handles names such as ``1.MP42.MP4`` (matches ``.mp4``), compound
+    extensions such as ``.tar.gz``, and rejects names whose final suffix is
+    not allowed (e.g. ``movie.mp4.part``).
+    """
+    path = Path(str(file_path))
+    filename_lower = path.name.lower()
+    suffix = path.suffix.lower()
+    allowed = {normalize_extension_token(e) for e in (allowed_exts or ())}
+    allowed.discard('')
+    excluded = {normalize_extension_token(e) for e in (excluded_exts or ())}
+    excluded.discard('')
+    if not any(_extension_matches(filename_lower, suffix, ext) for ext in allowed):
+        return False, '扩展名不匹配'
+    if any(_extension_matches(filename_lower, suffix, ext) for ext in excluded):
+        return False, '命中扩展名黑名单'
+    return True, ''
+
+
+_VIDEO_FTYP_BOXES = {b'ftyp', b'styp', b'moov', b'mdat', b'wide', b'free', b'skip'}
+
+
+def _read_head(file_path, size=800):
+    try:
+        with open(file_path, 'rb') as handle:
+            return handle.read(size)
+    except OSError:
+        return b''
+
+
+def _looks_like_ts(data):
+    for offset, stride in ((0, 188), (4, 192)):
+        if len(data) <= offset or data[offset] != 0x47:
+            continue
+        positions = [offset + stride, offset + 2 * stride]
+        if any(pos < len(data) for pos in positions) and all(
+            pos >= len(data) or data[pos] == 0x47 for pos in positions
+        ):
+            return True
+    return False
+
+
+def looks_like_video(file_path):
+    """Detect common video containers by magic bytes (extension-independent)."""
+    head = _read_head(file_path)
+    if not head:
+        return False
+    if head.startswith(b'\x1a\x45\xdf\xa3'):  # Matroska / WebM
+        return True
+    if len(head) >= 12 and head[4:8] in _VIDEO_FTYP_BOXES:  # MP4 / MOV / M4V / 3GP
+        return True
+    if head.startswith(b'RIFF') and len(head) >= 12 and head[8:12] == b'AVI ':
+        return True
+    if head.startswith(b'FLV') or head.startswith(b'OggS') or head.startswith(b'.RMF'):
+        return True
+    if head.startswith(b'\x30\x26\xb2\x75\x8e\x66\xcf\x11'):  # ASF / WMV
+        return True
+    if head[:4] == b'\x06\x0e\x2b\x34':  # MXF
+        return True
+    if head[:4] in (b'\x00\x00\x01\xba', b'\x00\x00\x01\xb3'):  # MPEG PS
+        return True
+    if _looks_like_ts(head):  # MPEG-TS / M2TS
+        return True
+    return False
+
+
+def is_excluded_directory(parent_path, exclude_dirs):
+    """Match excluded directories by path component (supports nested tokens)."""
+    parts = [part.lower() for part in Path(str(parent_path)).parts if part not in ('/', '')]
+    for token in exclude_dirs or ():
+        text = str(token or '').strip().replace('\\', '/').strip('/').lower()
+        if not text:
+            continue
+        wanted = [part for part in text.split('/') if part]
+        if not wanted:
+            continue
+        width = len(wanted)
+        if width == 1:
+            if wanted[0] in parts:
+                return True
+        else:
+            for index in range(len(parts) - width + 1):
+                if parts[index:index + width] == wanted:
+                    return True
+    return False
+
+
+def create_hardlink_for_file(task, file_path, cache_model, map_model, db, safe_unlink, allow_content_sniff=True):
     """Create a safe hardlink and persist cache/mapping metadata."""
     # Cache is keyed by source path; verify the existing link before treating it as processed.
     cache = cache_model.query.filter_by(source_path=str(file_path)).first() if task.use_cache else None
@@ -37,14 +136,19 @@ def create_hardlink_for_file(task, file_path, cache_model, map_model, db, safe_u
             except Exception:
                 return False, '命中缓存，已跳过'
 
-    exts = task.get_extensions_list()
-    if file_path.suffix.lower() not in exts:
-        return False, '扩展名不匹配'
-    if file_path.suffix.lower() in task.get_exclude_extensions_list():
-        return False, '命中扩展名黑名单'
-    for ex_dir in task.get_exclude_dirs_list():
-        if ex_dir in str(file_path.parent).lower():
-            return False, '命中排除目录'
+    ok, reason = file_extension_allowed(
+        file_path,
+        task.get_extensions_list(),
+        task.get_exclude_extensions_list(),
+    )
+    if not ok:
+        # Unknown/absent extension: fall back to container magic detection.
+        if reason == '扩展名不匹配' and allow_content_sniff and looks_like_video(file_path):
+            ok = True
+        else:
+            return False, reason
+    if is_excluded_directory(file_path.parent, task.get_exclude_dirs_list()):
+        return False, '命中排除目录'
     if not is_file_stable(file_path, task.min_file_age_seconds or 0):
         return False, '文件还在写入中'
 

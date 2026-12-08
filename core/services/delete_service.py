@@ -243,7 +243,7 @@ def scan_delete_rows(task, rows, try_match, delete_torrent, log_operation, get_c
 
         if not torrent_hash:
             row.last_seen_at = now
-            log_operation('torrent_match_miss', 'DeleteMonitorTask', task.id, task.name, f'未匹配到种子: {deleted_path_str}')
+            log_operation('torrent_match_miss', 'DeleteMonitorTask', task.id, task.name, f"未匹配到种子({match_by or 'no_match'}): {deleted_path_str}")
             continue
 
         if find_cross_seed and _policy_enabled(get_config, 'delete_protect_cross_seed', 'true'):
@@ -258,7 +258,7 @@ def scan_delete_rows(task, rows, try_match, delete_torrent, log_operation, get_c
                     send_notification(task.notifier, f'⚠️ 检测到 cross-seed，已进入待确认\n任务：{task.name}\n种子：{torrent_hash}\n关联：{sample}\n路径：{deleted_path_str}')
                 continue
 
-        risky_match = match_by in {'name_match', 'path_match'}
+        risky_match = match_by != 'mapping_hash'
         if strict_mode and risky_match:
             row.deleted_at = now
             pending_count += 1
