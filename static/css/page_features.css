@@ -462,7 +462,8 @@
     display: none;
   }
 
-  .list-card-table .list-actions {
+  .list-card-table .list-actions,
+  .list-card-table .actions-row {
     justify-content: flex-end;
   }
 

@@ -12,12 +12,11 @@
   </div>
 </div>
 
-<div class="section-card mb-3">
-  <div class="section-title mb-2">显示视图</div>
-  <div class="d-flex gap-2 flex-wrap">
-    <a class="btn btn-sm {{ 'btn-brand' if (panel_view or 'logs')=='logs' else 'btn-outline-secondary' }}" href="/logs?q={{ q or '' }}&op={{ op or '' }}&success={{ success or 'all' }}&exec_status={{ exec_status or 'all' }}&per_page={{ per_page or 20 }}&panel_view=logs">操作日志</a>
-    <a class="btn btn-sm {{ 'btn-brand' if panel_view=='executions' else 'btn-outline-secondary' }}" href="/logs?q={{ q or '' }}&op={{ op or '' }}&success={{ success or 'all' }}&exec_status={{ exec_status or 'all' }}&per_page={{ per_page or 20 }}&panel_view=executions">任务执行历史</a>
-  </div>
+<div class="page-toolbar">
+  <nav class="segmented" aria-label="日志视图">
+    <a class="{% if (panel_view or 'logs') == 'logs' %}active{% endif %}" {% if (panel_view or 'logs') == 'logs' %}aria-current="page"{% endif %} href="/logs?q={{ q or '' }}&op={{ op or '' }}&success={{ success or 'all' }}&exec_status={{ exec_status or 'all' }}&per_page={{ per_page or 20 }}&panel_view=logs">操作日志</a>
+    <a class="{% if panel_view == 'executions' %}active{% endif %}" {% if panel_view == 'executions' %}aria-current="page"{% endif %} href="/logs?q={{ q or '' }}&op={{ op or '' }}&success={{ success or 'all' }}&exec_status={{ exec_status or 'all' }}&per_page={{ per_page or 20 }}&panel_view=executions">任务执行历史</a>
+  </nav>
 </div>
 
 <div class="section-card mb-3">
@@ -86,7 +85,7 @@
             <td data-label="时间"><span title="{{ log.created_at }}">{{ fmt_dt(log.created_at) }}</span></td>
             <td class="wrap-any" data-label="类型"><span title="{{ log.operation_type }}">{{ operation_type_labeler(log.operation_type) }}</span></td>
             <td class="wrap-any" data-label="目标">{{ log.target_name or '-' }}</td>
-            <td data-label="结果">{% if log.success %}<span class="badge text-bg-success">成功</span>{% else %}<span class="badge text-bg-danger">失败</span>{% endif %}</td>
+            <td data-label="结果">{% if log.success %}<span class="status-pill is-success">成功</span>{% else %}<span class="status-pill is-danger">失败</span>{% endif %}</td>
             <td class="wrap-any" data-label="消息">
               {% set log_msg = (log.message or '-') %}
               {% if log_msg|length > 120 %}
@@ -133,7 +132,7 @@
             <td data-label="开始时间"><span title="{{ e.started_at }}">{{ fmt_dt(e.started_at) }}</span></td>
             <td class="wrap-any" data-label="任务">{{ e.job_name }}</td>
             <td data-label="来源">{{ "手动" if e.source=="manual" else ("定时任务" if e.source=="cron" else "系统") }}</td>
-            <td data-label="状态">{% if e.status=='success' %}<span class="badge text-bg-success">成功</span>{% elif e.status=='failed' %}<span class="badge text-bg-danger">失败</span>{% else %}<span class="badge text-bg-secondary">运行中</span>{% endif %}</td>
+            <td data-label="状态">{% if e.status=='success' %}<span class="status-pill is-success">成功</span>{% elif e.status=='failed' %}<span class="status-pill is-danger">失败</span>{% else %}<span class="status-pill is-info">运行中</span>{% endif %}</td>
             <td data-label="耗时">{% set d = e.duration_ms or 0 %}{% if d >= 1000 %}{{ '%.1fs'|format(d / 1000) }}{% elif d > 0 %}{{ d }}ms{% else %}<span class="text-muted">-</span>{% endif %}</td>
             <td class="wrap-any" data-label="消息">
               {% set exec_msg = (e.message or '-') %}

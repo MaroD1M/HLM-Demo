@@ -13,7 +13,13 @@
   <link href="/static/css/app.css?v={{ app_version }}" rel="stylesheet">
   <link href="/static/css/page_features.css?v={{ app_version }}" rel="stylesheet">
   <link href="/static/css/dark.css?v={{ app_version }}" rel="stylesheet">
-  <link rel="icon" href="/static/favicon.ico?v={{ app_version }}" sizes="any">
+  <link rel="icon" href="/static/brand/favicon.ico?v={{ app_version }}" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png?v={{ app_version }}">
+  <link rel="icon" type="image/png" sizes="16x16" href="/static/brand/favicon-16.png?v={{ app_version }}">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/brand/apple-touch-icon.png?v={{ app_version }}">
+  <link rel="mask-icon" href="/static/brand/mask-icon.svg?v={{ app_version }}" color="#0f766e">
+  <link rel="manifest" href="/static/brand/site.webmanifest?v={{ app_version }}">
+  <meta name="theme-color" content="#0f766e">
   
 </head>
 <body>
@@ -21,7 +27,7 @@
 <div class="shell">
   <aside class="side" aria-label="主导航">
     <div class="brand" aria-label="Hardlink Manager">
-      <span class="brand-mark" aria-hidden="true"><i class="fa-solid fa-link"></i></span>
+      <span class="brand-mark" aria-hidden="true"><img src="/static/brand/logo-mark.svg?v={{ app_version }}" alt=""></span>
       <span class="brand-text">
         <strong>Hardlink Manager</strong>
         <small>Media Link Orchestrator</small>
@@ -62,8 +68,10 @@
     {% endwith %}
     {% if hub_tabs %}
     <nav class="hub-tabs" aria-label="{{ hub_tabs.name }}">
-      {% for label, href in hub_tabs.tabs %}
-      <a class="hub-tab {% if hub_tabs.active==href %}active{% endif %}" href="{{ href }}">{{ label }}</a>
+      {% for label, href, icon in hub_tabs.tabs %}
+      <a class="hub-tab {% if hub_tabs.active==href %}active{% endif %}" href="{{ href }}">
+        <i class="{{ icon }}" aria-hidden="true"></i><span>{{ label }}</span>
+      </a>
       {% endfor %}
     </nav>
     {% endif %}
@@ -201,6 +209,19 @@ document.addEventListener('submit', (e)=>{
     }catch(_){ form.submit(); }
   });
 }, true);
+
+document.body.addEventListener('htmx:beforeSwap', function(evt){
+  var target = evt.detail && evt.detail.target;
+  if(!target || target.id !== 'jobsPanel') return;
+  var details = target.querySelector('.job-history');
+  window.__hlmJobsHistoryOpen = !!(details && details.open);
+});
+document.body.addEventListener('htmx:afterSwap', function(evt){
+  var target = evt.detail && evt.detail.target;
+  if(!target || target.id !== 'jobsPanel') return;
+  var details = target.querySelector('.job-history');
+  if(details && window.__hlmJobsHistoryOpen) details.open = true;
+});
 
 document.body.addEventListener('htmx:confirm', function(evt){
   if(!evt.detail || !evt.detail.question) return;
@@ -434,10 +455,34 @@ window.HLMEnhanceSwitches=function(root){
     var values=options.map(function(o){return o.value;}).sort().join(',');
     if(values!=='false,true') return;
     var wrapper=sel.closest('.section-subcard') || sel.parentElement;
-    var labelEl=wrapper ? wrapper.querySelector('label.form-label') : null;
-    var labelText=labelEl ? labelEl.textContent.trim() : sel.getAttribute('name');
+    if(!wrapper) return;
+    var labelEl=wrapper.querySelector('label.form-label');
+    var labelText=labelEl ? labelEl.textContent.trim() : (sel.getAttribute('name') || '开关');
     sel.dataset.switchEnhanced='1';
     sel.classList.add('d-none');
+    wrapper.classList.add('setting-row');
+
+    var main=document.createElement('div');
+    main.className='setting-main';
+    if(labelEl){ labelEl.classList.add('setting-label'); main.appendChild(labelEl); }
+    wrapper.querySelectorAll('.form-text').forEach(function(el){
+      if(main.contains(el)) return;
+      el.classList.add('setting-help');
+      main.appendChild(el);
+    });
+
+    var trueOpt=options.filter(function(o){return o.value==='true';})[0] || {};
+    var falseOpt=options.filter(function(o){return o.value==='false';})[0] || {};
+    var trueText=(trueOpt.textContent || '启用').trim();
+    var falseText=(falseOpt.textContent || '禁用').trim();
+    var standard=['启用','禁用','开启','关闭','是','否','开','关'];
+    var state=null;
+    if(standard.indexOf(trueText)===-1 || standard.indexOf(falseText)===-1){
+      state=document.createElement('div');
+      state.className='setting-state';
+      main.appendChild(state);
+    }
+
     var label=document.createElement('label');
     label.className='switch';
     var input=document.createElement('input');
@@ -446,18 +491,16 @@ window.HLMEnhanceSwitches=function(root){
     if(labelText) input.setAttribute('aria-label', labelText);
     var track=document.createElement('span'); track.className='switch-track'; track.setAttribute('aria-hidden','true');
     var thumb=document.createElement('span'); thumb.className='switch-thumb'; track.appendChild(thumb);
-    var state=document.createElement('span'); state.className='switch-state';
-    var trueText=(options.filter(function(o){return o.value==='true';})[0]||{}).textContent || '启用';
-    var falseText=(options.filter(function(o){return o.value==='false';})[0]||{}).textContent || '禁用';
-    function updateState(){ state.textContent=input.checked ? trueText.trim() : falseText.trim(); }
+    function updateState(){ if(state) state.textContent=input.checked ? trueText : falseText; }
     input.addEventListener('change', function(){
       sel.value=input.checked ? 'true' : 'false';
       updateState();
       sel.dispatchEvent(new Event('change',{bubbles:true}));
     });
     updateState();
-    label.appendChild(input); label.appendChild(track); label.appendChild(state);
-    sel.parentElement.insertBefore(label, sel.nextSibling);
+    label.appendChild(input); label.appendChild(track);
+    wrapper.insertBefore(main, sel);
+    wrapper.insertBefore(label, sel);
   });
 };
 

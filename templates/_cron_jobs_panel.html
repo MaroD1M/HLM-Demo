@@ -14,8 +14,10 @@
     <div class="section-muted small">勾选后可批量操作</div>
   </div>
 
-  <div class="cron-batchbar" id="cronBatchBar" style="display:none">
+  <div class="cron-batchbar selection-bar" id="cronBatchBar" style="display:none">
     <span id="cronSelectionTip" class="badge text-bg-secondary">已选 0 项</span>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-cron-batch-all>全选</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-cron-batch-clear>取消</button>
     <button type="button" class="btn btn-sm btn-outline-success" data-cron-batch="enable">启用</button>
     <button type="button" class="btn btn-sm btn-outline-warning" data-cron-batch="disable">禁用</button>
     <button type="button" class="btn btn-sm btn-outline-primary" data-cron-batch="run">立即执行</button>
@@ -193,6 +195,34 @@ window.initCronBatch = function(){
     c.addEventListener('change',update);
   });
   update();
+
+  document.querySelectorAll('[data-cron-batch-all]').forEach(function(btn){
+    if(btn.dataset.allBound==='1') return;
+    btn.dataset.allBound='1';
+    btn.addEventListener('click', function(){
+      checks.forEach(function(c){ c.checked=true; });
+      update();
+    });
+  });
+  document.querySelectorAll('[data-cron-batch-clear]').forEach(function(btn){
+    if(btn.dataset.clearBound==='1') return;
+    btn.dataset.clearBound='1';
+    btn.addEventListener('click', function(){
+      checks.forEach(function(c){ c.checked=false; });
+      update();
+    });
+  });
+  if(!window.__cronEscBound){
+    window.__cronEscBound=true;
+    document.addEventListener('keydown', function(ev){
+      if(ev.key!=='Escape') return;
+      document.querySelectorAll('.cron-check:checked').forEach(function(c){ c.checked=false; });
+      var bar=document.getElementById('cronBatchBar');
+      if(bar) bar.style.display='none';
+      var tip=document.getElementById('cronSelectionTip');
+      if(tip) tip.textContent='已选 0 项';
+    });
+  }
 
   const csrf=document.getElementById('cronCsrf');
   const token=csrf?csrf.value:'';

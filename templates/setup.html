@@ -12,9 +12,15 @@
   <link href="/static/css/fonts.css?v={{ app_version }}" rel="stylesheet">
   <link href="/static/css/app.css?v={{ app_version }}" rel="stylesheet">
   <link href="/static/css/dark.css?v={{ app_version }}" rel="stylesheet">
+  <link rel="icon" href="/static/brand/favicon.ico?v={{ app_version }}" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png?v={{ app_version }}">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/brand/apple-touch-icon.png?v={{ app_version }}">
+  <link rel="manifest" href="/static/brand/site.webmanifest?v={{ app_version }}">
+  <meta name="theme-color" content="#0f766e">
 </head>
 <body>
   <main class="card p-4 auth-card-wide">
+    <div class="text-center mb-2"><img class="auth-logo" src="/static/brand/logo-mark.svg?v={{ app_version }}" alt="Hardlink Manager"></div>
     <h4 class="mb-1">首次初始化</h4>
     <div class="text-muted mb-3">创建唯一管理员账号后才能继续使用。账号密码只保存哈希，不保存明文。初始化令牌位于容器 <code>instance/setup_token.txt</code>（或通过 <code>HLM_SETUP_TOKEN</code> 配置）。</div>
     <div class="alert alert-secondary py-2" role="alert">

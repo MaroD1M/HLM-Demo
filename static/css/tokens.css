@@ -59,7 +59,8 @@ html, body {
   --text: #2b4456;
   --text-muted: var(--muted);
   --brand-soft: #e6f4f1;
-  --success: #15803d;
+  --on-brand: #ffffff;
+  --success: #166534;
   --success-soft: #e7f6ec;
   --warning: #b45309;
   --warning-soft: #fff4e0;

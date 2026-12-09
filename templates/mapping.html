@@ -7,21 +7,11 @@
   </div>
 </div>
 
-<div class="section-card mb-3">
-  <div class="section-title mb-2">显示视图</div>
-  <div class="d-flex gap-2 flex-wrap">
-    <a class="btn btn-sm {{ 'btn-brand' if panel_view=='mapping' else 'btn-outline-secondary' }}" href="/mapping?page={{ map_page }}&cache_page={{ cache_page }}&q={{ (q or '')|urlencode }}&hash_state={{ hash_state }}&source_type={{ source_type or 'all' }}&fail_state={{ fail_state or 'all' }}&per_page={{ per_page or 20 }}&panel_view=mapping">文件映射</a>
-    <a class="btn btn-sm {{ 'btn-brand' if panel_view=='cache' else 'btn-outline-secondary' }}" href="/mapping?page={{ map_page }}&cache_page={{ cache_page }}&q={{ (q or '')|urlencode }}&hash_state={{ hash_state }}&source_type={{ source_type or 'all' }}&fail_state={{ fail_state or 'all' }}&per_page={{ per_page or 20 }}&panel_view=cache">缓存管理</a>
-  </div>
-  <details class="mapping-danger-zone">
-    <summary class="section-muted small"><i class="fa-solid fa-triangle-exclamation me-1"></i>危险操作：清理记录（只删除数据库记录，不删除真实文件）</summary>
-    <form action="/mapping/link/clear" method="POST" class="js-ajax-form d-flex gap-2 flex-wrap align-items-center mt-2" data-target="mappingPanel" data-confirm="确认清理全部映射记录？仅删除数据库映射，不删除真实文件。">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      {% if settings_passphrase_required %}<input class="form-control form-control-sm" style="width:160px" type="password" name="critical_passphrase" placeholder="关键口令" aria-label="关键操作口令">{% endif %}
-      <button class="btn btn-sm btn-outline-warning" type="submit" formaction="/mapping/link/clear" formmethod="post" data-confirm="确认清空全部映射记录？仅删除数据库映射，不删除真实文件。" data-bs-toggle="tooltip" title="仅清理文件映射记录，不删除真实文件">清空全部映射</button>
-      <button class="btn btn-sm btn-outline-danger" type="submit" formaction="/mapping/cache/clear" formmethod="post" data-confirm="确认清空全部缓存记录？删除后源文件可再次参与硬链接。" data-bs-toggle="tooltip" title="仅清理硬链接缓存，不删除真实文件">清空全部缓存</button>
-    </form>
-  </details>
+<div class="page-toolbar">
+  <nav class="segmented" aria-label="映射视图">
+    <a class="{% if (panel_view or 'mapping') == 'mapping' %}active{% endif %}" {% if (panel_view or 'mapping') == 'mapping' %}aria-current="page"{% endif %} href="/mapping?page={{ map_page }}&cache_page={{ cache_page }}&q={{ (q or '')|urlencode }}&hash_state={{ hash_state }}&source_type={{ source_type or 'all' }}&fail_state={{ fail_state or 'all' }}&per_page={{ per_page or 20 }}&panel_view=mapping">文件映射</a>
+    <a class="{% if panel_view == 'cache' %}active{% endif %}" {% if panel_view == 'cache' %}aria-current="page"{% endif %} href="/mapping?page={{ map_page }}&cache_page={{ cache_page }}&q={{ (q or '')|urlencode }}&hash_state={{ hash_state }}&source_type={{ source_type or 'all' }}&fail_state={{ fail_state or 'all' }}&per_page={{ per_page or 20 }}&panel_view=cache">缓存管理</a>
+  </nav>
 </div>
 
 <div class="section-card mb-3">
@@ -71,6 +61,16 @@
   {% include "_mapping_panel.html" %}
 </div>
 
+
+<details class="mapping-danger-zone">
+    <summary class="section-muted small"><i class="fa-solid fa-triangle-exclamation me-1"></i>危险操作：清理记录（只删除数据库记录，不删除真实文件）</summary>
+    <form action="/mapping/link/clear" method="POST" class="js-ajax-form d-flex gap-2 flex-wrap align-items-center mt-2" data-target="mappingPanel" data-confirm="确认清理全部映射记录？仅删除数据库映射，不删除真实文件。">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% if settings_passphrase_required %}<input class="form-control form-control-sm" style="width:160px" type="password" name="critical_passphrase" placeholder="关键口令" aria-label="关键操作口令">{% endif %}
+      <button class="btn btn-sm btn-outline-warning" type="submit" formaction="/mapping/link/clear" formmethod="post" data-confirm="确认清空全部映射记录？仅删除数据库映射，不删除真实文件。" data-bs-toggle="tooltip" title="仅清理文件映射记录，不删除真实文件">清空全部映射</button>
+      <button class="btn btn-sm btn-outline-danger" type="submit" formaction="/mapping/cache/clear" formmethod="post" data-confirm="确认清空全部缓存记录？删除后源文件可再次参与硬链接。" data-bs-toggle="tooltip" title="仅清理硬链接缓存，不删除真实文件">清空全部缓存</button>
+    </form>
+  </details>
 {% endblock %}
 
 {% block scripts %}

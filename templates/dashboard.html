@@ -4,7 +4,7 @@
 <div class="page-head">
   <h3 class="mb-0">系统仪表盘 <i class="fa-solid fa-gauge-high text-info"></i></h3>
   <div class="page-actions">
-    <span class="badge text-bg-info">运行任务 {{ running_count }}</span>
+    <span class="status-pill is-info">运行任务 {{ running_count }}</span>
   </div>
 </div>
 <style>
@@ -15,6 +15,22 @@
   .fail-top-list a { text-decoration: none; }
   .fail-top-list .row-item { padding: .2rem 0; border-bottom: 1px dashed var(--line); }
   .fail-top-list .row-item:last-child { border-bottom: 0; }
+  .exec-dist { margin-top: .75rem; }
+  .exec-dist-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; margin-bottom: .4rem; }
+  .exec-dist-title { font-size: .9rem; font-weight: 600; }
+  .exec-dist-total { font-size: .78rem; color: var(--muted); }
+  .exec-dist-bar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line); }
+  .exec-dist-seg { flex-basis: 0; flex-shrink: 1; min-width: 3px; }
+  .exec-dist-seg.is-success { background: var(--success); }
+  .exec-dist-seg.is-danger { background: var(--danger); }
+  .exec-dist-seg.is-running { background: var(--info); }
+  .exec-dist-empty { display: flex; align-items: center; justify-content: center; width: 100%; font-size: .72rem; color: var(--muted); }
+  .exec-dist-legend { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .4rem; font-size: .8rem; color: var(--muted); }
+  .exec-dist-key { display: inline-flex; align-items: center; gap: .3rem; }
+  .exec-dist-dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; }
+  .exec-dist-dot.is-success { background: var(--success); }
+  .exec-dist-dot.is-danger { background: var(--danger); }
+  .exec-dist-dot.is-running { background: var(--info); }
 </style>
 {% if total_tasks == 0 %}
 <div class="section-card mb-3">
@@ -36,7 +52,36 @@
   <div class="col-12">
     <details class="section-card kpi-more">
       <summary class="section-title">更多指标 <span class="section-muted small">成功率 / 平均耗时 / 失败类型</span></summary>
-      <div class="trend-strip" aria-label="最近执行趋势">
+      {% set dist = namespace(success=0, failed=0, running=0) %}
+      {% for e in recent_executions %}
+        {% if e.status == 'success' %}{% set dist.success = dist.success + 1 %}
+        {% elif e.status == 'failed' %}{% set dist.failed = dist.failed + 1 %}
+        {% else %}{% set dist.running = dist.running + 1 %}{% endif %}
+      {% endfor %}
+      {% set dist_total = dist.success + dist.failed + dist.running %}
+      {% set dist_label = '最近执行分布：成功 ' ~ dist.success ~ ' 次，失败 ' ~ dist.failed ~ ' 次，运行中 ' ~ dist.running ~ ' 次' %}
+      <div class="exec-dist">
+        <div class="exec-dist-head">
+          <span class="exec-dist-title">最近执行分布</span>
+          <span class="exec-dist-total">共 {{ dist_total }} 次</span>
+        </div>
+        <div class="exec-dist-bar" role="img" aria-label="{{ dist_label }}">
+          {% if dist_total == 0 %}
+          <span class="exec-dist-empty">暂无执行记录</span>
+          {% else %}
+            {% if dist.success %}<span class="exec-dist-seg is-success" style="flex-grow: {{ dist.success }}"></span>{% endif %}
+            {% if dist.failed %}<span class="exec-dist-seg is-danger" style="flex-grow: {{ dist.failed }}"></span>{% endif %}
+            {% if dist.running %}<span class="exec-dist-seg is-running" style="flex-grow: {{ dist.running }}"></span>{% endif %}
+          {% endif %}
+        </div>
+        <div class="exec-dist-legend">
+          <span class="exec-dist-key"><span class="exec-dist-dot is-success" aria-hidden="true"></span>成功 {{ dist.success }}</span>
+          <span class="exec-dist-key"><span class="exec-dist-dot is-danger" aria-hidden="true"></span>失败 {{ dist.failed }}</span>
+          <span class="exec-dist-key"><span class="exec-dist-dot is-running" aria-hidden="true"></span>运行中 {{ dist.running }}</span>
+        </div>
+      </div>
+      <div class="section-muted small mt-3">逐次执行序列（最近 {{ recent_executions|length }} 次）</div>
+      <div class="trend-strip" aria-label="最近执行逐次趋势">
         {% for e in recent_executions %}
         <span class="trend-bar {{ 'is-success' if e.status=='success' else ('is-danger' if e.status=='failed' else 'is-running') }}" title="{{ e.job_name }} · {{ e.status }}" aria-hidden="true"></span>
         {% endfor %}
@@ -84,7 +129,7 @@
           {% for e in recent_executions %}
             <tr>
               <td>{{ fmt_dt(e.started_at) }}</td><td>{{ e.job_name }}</td><td>{{ "手动" if e.source=="manual" else ("定时任务" if e.source=="cron" else "系统") }}</td>
-              <td>{% if e.id in stale_running_ids %}<span class="badge text-bg-warning">状态待刷新</span>{% elif e.status=='success' %}<span class="badge text-bg-success">成功</span>{% elif e.status=='failed' %}<span class="badge text-bg-danger">失败</span>{% else %}<span class="badge text-bg-secondary">运行中</span>{% endif %}</td>
+              <td>{% if e.id in stale_running_ids %}<span class="status-pill is-warning">状态待刷新</span>{% elif e.status=='success' %}<span class="status-pill is-success">成功</span>{% elif e.status=='failed' %}<span class="status-pill is-danger">失败</span>{% else %}<span class="status-pill is-info">运行中</span>{% endif %}</td>
               <td>{{ e.duration_ms or 0 }}ms</td>
               <td>{% if e.id in stale_running_ids %}<span class="text-muted">需刷新状态</span>{% elif e.status=='running' %}<form class="d-inline" action="/executions/stop/{{ e.id }}" method="POST" data-confirm="确认停止该任务？任务将在当前步骤结束后退出。"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-sm btn-outline-warning">停止</button></form>{% else %}<form class="d-inline" action="/executions/retry/{{ e.id }}" method="POST"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-sm btn-outline-primary">重试</button></form>{% endif %}</td>
             </tr>
@@ -96,22 +141,26 @@
   </div>
   <div class="col-lg-6">
     <div class="section-card">
-      <div class="section-title mb-2">最近日志<i class="fa-solid fa-circle-info hint-icon" data-bs-toggle="tooltip" title="展示最近操作结果；点击“查看事件”可快速定位待判定来源相关日志。"></i></div>
-      <div class="table-responsive table-shell">
-        <table class="table table-grid">
-          <thead><tr><th>时间</th><th>类型</th><th>目标</th><th>结果</th></tr></thead>
-          <tbody>
-          {% for log in recent_logs %}
-            <tr>
-              <td>{{ fmt_dt(log.created_at) }}</td>
-              <td><span title="{{ log.operation_type }}">{{ operation_type_labeler(log.operation_type) }}</span></td>
-              <td>{{ log.target_name or '-' }}</td>
-              <td>{% if log.success %}<span class="badge text-bg-success">成功</span>{% else %}<span class="badge text-bg-danger">失败</span>{% endif %}</td>
-            </tr>
-          {% endfor %}
-          </tbody>
-        </table>
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <div class="section-title">最近动态<i class="fa-solid fa-circle-info hint-icon" data-bs-toggle="tooltip" title="展示最近操作结果；点击“查看全部”进入日志页。"></i></div>
+        <a class="btn btn-sm btn-outline-secondary" href="/logs">查看全部</a>
       </div>
+      {% if recent_logs %}
+      <ul class="activity-list">
+        {% for log in recent_logs[:6] %}
+        <li class="activity-item">
+          <span class="activity-dot {{ 'is-success' if log.success else 'is-danger' }}" aria-hidden="true"></span>
+          <div class="activity-main">
+            <div class="activity-title">{{ operation_type_labeler(log.operation_type) }}</div>
+            <div class="activity-target" title="{{ log.target_name or '' }}">{{ log.target_name or '-' }}</div>
+          </div>
+          <time class="activity-time" title="{{ fmt_dt(log.created_at) }}">{{ relative_time(log.created_at) }}</time>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty-state"><i class="fa-regular fa-file-lines"></i>暂无动态</div>
+      {% endif %}
     </div>
   </div>
 </div>

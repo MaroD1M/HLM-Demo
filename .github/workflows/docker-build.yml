@@ -29,6 +29,9 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
 
+      - name: Install Playwright browser
+        run: python -m playwright install --with-deps chromium
+
       - name: Compile check
         run: python -m py_compile app.py worker.py scheduler.py wsgi.py core/deps.py core/extensions.py core/models.py core/routes/*.py core/services/*.py
 

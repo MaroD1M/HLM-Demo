@@ -16,12 +16,11 @@
   </div>
 </details>
 
-<div class="section-card mb-3">
-  <div class="section-title mb-2">显示视图</div>
-  <div class="d-flex gap-2 flex-wrap">
-    <a class="btn btn-sm {{ 'btn-brand' if (panel_view or 'overview')=='overview' else 'btn-outline-secondary' }}" href="/diagnostics?panel_view=overview">诊断总览</a>
-    <a class="btn btn-sm {{ 'btn-brand' if panel_view=='backfill' else 'btn-outline-secondary' }}" href="/diagnostics?panel_view=backfill">自动关联诊断</a>
-  </div>
+<div class="page-toolbar">
+  <nav class="segmented" aria-label="诊断视图">
+    <a class="{% if (panel_view or 'overview') == 'overview' %}active{% endif %}" {% if (panel_view or 'overview') == 'overview' %}aria-current="page"{% endif %} href="/diagnostics?panel_view=overview">诊断总览</a>
+    <a class="{% if panel_view == 'backfill' %}active{% endif %}" {% if panel_view == 'backfill' %}aria-current="page"{% endif %} href="/diagnostics?panel_view=backfill">自动关联诊断</a>
+  </nav>
 </div>
 
 {% set hs = health_summary or {} %}
@@ -32,7 +31,7 @@
       <div class="section-muted">{{ hs.summary or '-' }}</div>
     </div>
     <div class="text-end">
-      <span class="badge text-bg-{{ 'success' if hs.status == 'healthy' else ('warning' if hs.status == 'degraded' else 'danger') }}">{{ hs.label or '未知' }}</span>
+      <span class="status-pill {{ 'is-success' if hs.status == 'healthy' else ('is-warning' if hs.status == 'degraded' else 'is-danger') }}">{{ hs.label or '未知' }}</span>
       <div class="small text-muted mt-1">{{ hs.detail or '-' }}</div>
     </div>
   </div>
@@ -49,7 +48,7 @@
         {% for row in checks %}
           <tr>
             <td data-label="检查项">{{ row.name }}</td>
-            <td data-label="状态">{% if row.ok %}<span class="badge text-bg-success">正常</span>{% else %}<span class="badge text-bg-danger">异常</span>{% endif %}</td>
+            <td data-label="状态">{% if row.ok %}<span class="status-pill is-success">正常</span>{% else %}<span class="status-pill is-danger">异常</span>{% endif %}</td>
             <td class="wrap-any" data-label="详情">{{ row.detail }}</td>
           </tr>
         {% endfor %}
@@ -108,7 +107,7 @@
             <tr>
               <td class="wrap-any" data-label="文件"><code>{{ b.name }}</code></td>
               <td data-label="时间">{{ fmt_dt(b.created_at) if b.created_at else '-' }}</td>
-              <td data-label="校验">{% if b.ok %}<span class="badge text-bg-success">通过</span>{% else %}<span class="badge text-bg-danger">异常</span>{% endif %}</td>
+              <td data-label="校验">{% if b.ok %}<span class="status-pill is-success">通过</span>{% else %}<span class="status-pill is-danger">异常</span>{% endif %}</td>
               <td class="col-actions">
                 <a class="btn btn-sm btn-outline-secondary" href="/diagnostics/backup/restore-preview/{{ b.name }}">预览</a>
                 <form class="d-inline js-ajax-form" action="/diagnostics/backup/restore/{{ b.name }}" method="POST" data-confirm="确认恢复该备份？当前数据库将被覆盖。">

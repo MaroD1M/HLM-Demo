@@ -593,34 +593,12 @@ body {
   }
 }
 
-/* ---- Settings in-page navigation ---- */
+/* ---- Settings in-page navigation (uses .segmented) ---- */
 .settings-nav {
   position: sticky;
   top: 8px;
   z-index: 5;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 8px;
   margin-bottom: 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
-  box-shadow: var(--shadow-soft);
-}
-
-.settings-nav a {
-  font-size: 0.82rem;
-  text-decoration: none;
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  color: var(--muted);
-}
-
-.settings-nav a:hover {
-  color: var(--brand);
-  border-color: var(--brand);
 }
 
 .settings-section {
@@ -733,42 +711,57 @@ body {
   }
 }
 
-/* ---- Hub sub-navigation ---- */
+/* ---- Hub sub-navigation (primary secondary tabs) ---- */
 .hub-tabs {
   display: flex;
-  gap: 6px;
+  align-items: stretch;
+  gap: 4px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
-  padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
+  margin-bottom: 16px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .hub-tab {
-  padding: 6px 12px;
-  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  margin-bottom: -1px;
+  border-radius: 10px 10px 0 0;
+  border-bottom: 3px solid transparent;
   text-decoration: none;
   color: var(--muted);
   font-weight: 600;
+  font-size: 0.95rem;
+  transition: color var(--transition), background var(--transition), border-color var(--transition);
+}
+
+.hub-tab i {
   font-size: 0.9rem;
-  transition: background 0.16s ease, color 0.16s ease;
+  opacity: 0.8;
 }
 
 .hub-tab:hover {
-  background: rgba(15, 118, 110, 0.08);
   color: var(--brand);
+  background: var(--brand-soft);
 }
 
 .hub-tab.active {
-  background: var(--brand);
-  color: #ffffff;
+  color: var(--brand);
+  border-bottom-color: var(--brand);
+  background: transparent;
 }
 
 @media (max-width: 600px) {
   .hub-tabs {
     flex-wrap: nowrap;
     overflow-x: auto;
+    scrollbar-width: none;
   }
 
   .hub-tab {
@@ -797,7 +790,7 @@ body {
 .wizard-step.active {
   background: var(--brand);
   border-color: var(--brand);
-  color: #ffffff;
+  color: var(--on-brand);
 }
 
 .wizard-step.done {
@@ -889,16 +882,34 @@ body {
   flex-shrink: 0;
 }
 
-.cron-batchbar {
+.cron-batchbar,
+.selection-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 60;
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  margin-bottom: 10px;
-  padding: 8px 10px;
-  border: 1px dashed var(--line);
-  border-radius: 10px;
-  background: var(--paper);
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  box-shadow: var(--shadow-2);
+}
+
+@media (max-width: 768px) {
+  .cron-batchbar,
+  .selection-bar {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    transform: none;
+    border-radius: 14px;
+    justify-content: center;
+  }
 }
 
 @media (max-width: 768px) {
@@ -995,8 +1006,6 @@ body {
   color: var(--text-strong);
 }
 
-.hub-tabs,
-.settings-nav,
 .settings-savebar,
 .wizard-nav,
 .cron-item,
@@ -1007,7 +1016,6 @@ body {
   box-shadow: var(--shadow-1);
 }
 
-.hub-tab.active,
 .wizard-step.active {
   background: var(--brand);
   border-color: var(--brand);
@@ -1017,6 +1025,7 @@ body {
 .status-pill {
   display: inline-flex;
   align-items: center;
+  white-space: nowrap;
   gap: 6px;
   padding: 2px 10px;
   border-radius: 999px;
@@ -1085,9 +1094,10 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  margin-top: 8px;
+  margin-top: 0;
   cursor: pointer;
   user-select: none;
+  flex: 0 0 auto;
 }
 
 .switch-input {
@@ -1134,35 +1144,42 @@ body {
   outline-offset: 2px;
 }
 
-.switch-state {
-  font-size: 0.86rem;
-  font-weight: 600;
-  color: var(--muted);
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 72px;
 }
 
-/* ---- Settings tabs ---- */
-.settings-tab {
-  appearance: none;
-  border: 1px solid var(--line);
-  background: transparent;
-  color: var(--muted);
-  padding: 4px 12px;
-  border-radius: 999px;
+.setting-main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.setting-label {
+  display: block;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text);
+  margin: 0;
+}
+
+.setting-help {
   font-size: 0.82rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.setting-state {
+  font-size: 0.8rem;
   font-weight: 600;
-  cursor: pointer;
-  transition: background var(--transition), color var(--transition), border-color var(--transition);
+  color: var(--muted);
+  margin-top: 4px;
 }
 
-.settings-tab:hover {
-  color: var(--brand);
-  border-color: var(--brand);
-}
-
-.settings-tab.active {
-  background: var(--brand);
-  border-color: var(--brand);
-  color: #ffffff;
+.section-card > .row > .section-subcard.setting-row {
+  min-height: 72px;
 }
 
 /* ---- Dashboard trend strip ---- */
@@ -1191,4 +1208,145 @@ body {
 
 .hardlink-table .actions-row .dropdown > .btn {
   width: 100%;
+}
+
+/* ---- Dashboard activity list ---- */
+.activity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.activity-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.activity-item:last-child {
+  border-bottom: 0;
+}
+
+.activity-dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.activity-dot.is-success { background: var(--success); }
+.activity-dot.is-danger { background: var(--danger); }
+
+.activity-main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.activity-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.activity-target {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.activity-time {
+  flex: 0 0 auto;
+  font-size: 0.78rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* ---- Page toolbar + segmented control ---- */
+.page-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.segmented {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-3);
+}
+
+.segmented a,
+.segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  text-decoration: none;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+
+.segmented a:hover,
+.segmented button:hover {
+  color: var(--brand);
+}
+
+.segmented a.active,
+.segmented button.active {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+@media (max-width: 600px) {
+  .segmented {
+    width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+
+  .segmented a,
+  .segmented button {
+    white-space: nowrap;
+  }
+}
+
+/* Mapping table: primary action + overflow menu */
+.mapping-table .actions-row .dropdown {
+  display: flex;
+}
+
+.mapping-table .actions-row .dropdown > .btn {
+  width: 100%;
+}
+
+/* ---- Copyable inline values: keep one line, ellipsis ---- */
+.inline-copy {
+  max-width: 100%;
+}
+
+.inline-copy > span,
+.inline-copy > small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

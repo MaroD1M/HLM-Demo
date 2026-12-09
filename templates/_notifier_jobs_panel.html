@@ -11,7 +11,7 @@
         <td class="wrap-any" data-label="类型">{{ n.type }}</td>
         <td class="wrap-any" data-label="聊天编号">
           <div class="inline-copy">
-            <span>{{ n.chat_id or '-' }}</span>
+            <span title="{{ n.chat_id or '-' }}">{{ n.chat_id or '-' }}</span>
             {% if n.chat_id %}
             <button class="btn btn-xs btn-outline-secondary js-copy-btn" type="button" data-copy-text="{{ n.chat_id }}" title="复制聊天编号">
               <i class="fa-regular fa-copy"></i>
@@ -21,7 +21,7 @@
         </td>
         <td class="wrap-any" data-label="代理">
           <div class="inline-copy">
-            <small>{{ n.proxy_url or '全局' }}</small>
+            <small title="{{ n.proxy_url or '全局' }}">{{ n.proxy_url or '全局' }}</small>
             {% if n.proxy_url %}
             <button class="btn btn-xs btn-outline-secondary js-copy-btn" type="button" data-copy-text="{{ n.proxy_url }}" title="复制代理地址">
               <i class="fa-regular fa-copy"></i>
@@ -29,13 +29,19 @@
             {% endif %}
           </div>
         </td>
-        <td class="text-center" data-label="状态">{% if n.enabled %}<span class="badge text-bg-success">启用</span>{% else %}<span class="badge text-bg-secondary">禁用</span>{% endif %}</td>
+        <td class="text-center" data-label="状态">{% if n.enabled %}<span class="status-pill is-success">启用</span>{% else %}<span class="status-pill">禁用</span>{% endif %}</td>
         <td class="col-actions">
-          <div class="list-actions">
-            <form class="d-inline js-ajax-form" action="/notifier/test/{{ n.id }}" method="POST" data-target="notifierJobsPanel"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-sm btn-outline-primary">测试</button></form>
-            <button class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#editNotifierModal{{ n.id }}">编辑</button>
-            <form class="d-inline js-ajax-form" action="/notifier/toggle/{{ n.id }}" method="POST" data-target="notifierJobsPanel"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-sm btn-outline-warning">{{ '禁用' if n.enabled else '启用' }}</button></form>
-            <form class="d-inline js-ajax-form" action="/notifier/delete/{{ n.id }}" method="POST" data-target="notifierJobsPanel" data-confirm="确认删除该通知器？删除后不可恢复。"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-sm btn-outline-danger">删除</button></form>
+          <div class="actions-row">
+            <form class="d-inline js-ajax-form m-0" action="/notifier/test/{{ n.id }}" method="POST" data-target="notifierJobsPanel"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-sm btn-brand">测试</button></form>
+            <div class="dropdown">
+              <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="更多操作"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
+              <ul class="dropdown-menu dropdown-menu-end">
+                <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#editNotifierModal{{ n.id }}">编辑</button></li>
+                <li><form class="js-ajax-form m-0" action="/notifier/toggle/{{ n.id }}" method="POST" data-target="notifierJobsPanel"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="dropdown-item" type="submit">{{ '禁用' if n.enabled else '启用' }}</button></form></li>
+                <li><hr class="dropdown-divider"></li>
+                <li><form class="js-ajax-form m-0" action="/notifier/delete/{{ n.id }}" method="POST" data-target="notifierJobsPanel" data-confirm="确认删除该通知器？删除后不可恢复。"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="dropdown-item text-danger" type="submit">删除</button></form></li>
+              </ul>
+            </div>
           </div>
         </td>
       </tr>

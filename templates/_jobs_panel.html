@@ -1,8 +1,8 @@
 {# 后台任务面板：进行中常显，历史默认折叠，避免成功记录堆满首页。 #}
 <div class="job-summary">
-  <span class="badge text-bg-secondary">排队 {{ job_counts.queued }}</span>
-  <span class="badge text-bg-info">运行中 {{ job_counts.running }}</span>
-  <span class="badge text-bg-light border text-dark">已完成 {{ finished_total }}</span>
+  <span class="status-pill">排队 {{ job_counts.queued }}</span>
+  <span class="status-pill is-info">运行中 {{ job_counts.running }}</span>
+  <span class="status-pill">已完成 {{ finished_total }}</span>
   <span class="job-summary-note">进行中任务会优先显示；历史可展开或清理。</span>
 </div>
 
@@ -19,10 +19,10 @@
           <td>{{ job_type_labels.get(job.job_type, job.job_type) }}</td>
           <td><small class="text-muted">{{ job_source_labels.get(job.source, job.source) }}</small></td>
           <td>
-            {% if job.status == 'queued' %}<span class="badge text-bg-secondary">排队</span>
-            {% elif job.status == 'running' %}<span class="badge text-bg-info">运行中</span>
-            {% else %}<span class="badge text-bg-secondary">{{ job.status }}</span>{% endif %}
-            {% if job.stop_requested %}<span class="badge text-bg-warning">停止中</span>{% endif %}
+            {% if job.status == 'queued' %}<span class="status-pill">排队</span>
+            {% elif job.status == 'running' %}<span class="status-pill is-info">运行中</span>
+            {% else %}<span class="status-pill">{{ job.status }}</span>{% endif %}
+            {% if job.stop_requested %}<span class="status-pill is-warning">停止中</span>{% endif %}
           </td>
           <td class="text-nowrap small">{{ fmt_dt(job.created_at) }}</td>
           <td class="wrap-any small"><span class="job-msg" title="{{ job.message or '' }}">{{ job.message or '-' }}</span></td>
@@ -73,9 +73,10 @@
             <td>{{ job_type_labels.get(job.job_type, job.job_type) }}</td>
             <td><small class="text-muted">{{ job_source_labels.get(job.source, job.source) }}</small></td>
             <td>
-              {% if job.status == 'success' %}<span class="badge text-bg-success">成功</span>
-              {% elif job.status == 'failed' %}<span class="badge text-bg-danger">失败</span>
-              {% else %}<span class="badge text-bg-secondary">{{ job.status }}</span>{% endif %}
+              {% if job.status == 'success' %}<span class="status-pill is-success">成功</span>
+              {% elif job.status == 'failed' %}<span class="status-pill is-danger">失败</span>
+              {% elif job.status == 'cancelled' %}<span class="status-pill">已停止</span>
+              {% else %}<span class="status-pill">{{ job.status }}</span>{% endif %}
             </td>
             <td class="text-nowrap small">{{ fmt_dt(job.finished_at or job.created_at) }}</td>
             <td class="wrap-any small"><span class="job-msg" title="{{ job.message or '' }}">{{ job.message or '-' }}</span></td>

@@ -7,11 +7,11 @@
   </div>
 </div>
 
-<nav class="settings-nav" role="tablist" aria-label="设置分区">
-  <button type="button" class="settings-tab active" role="tab" id="settings-tab-basic" aria-controls="settings-pane-basic" aria-selected="true" tabindex="0" data-settings-tab="basic">基础</button>
-  <button type="button" class="settings-tab" role="tab" id="settings-tab-linkage" aria-controls="settings-pane-linkage" aria-selected="false" tabindex="-1" data-settings-tab="linkage">联动与通知</button>
-  <button type="button" class="settings-tab" role="tab" id="settings-tab-automation" aria-controls="settings-pane-automation" aria-selected="false" tabindex="-1" data-settings-tab="automation">自动关联</button>
-  <button type="button" class="settings-tab" role="tab" id="settings-tab-backup" aria-controls="settings-pane-backup" aria-selected="false" tabindex="-1" data-settings-tab="backup">备份与快照</button>
+<nav class="settings-nav segmented" role="tablist" aria-label="设置分区">
+  <button type="button" class="active" role="tab" id="settings-tab-basic" aria-controls="settings-pane-basic" aria-selected="true" tabindex="0" data-settings-tab="basic">基础</button>
+  <button type="button" role="tab" id="settings-tab-linkage" aria-controls="settings-pane-linkage" aria-selected="false" tabindex="-1" data-settings-tab="linkage">联动与通知</button>
+  <button type="button" role="tab" id="settings-tab-automation" aria-controls="settings-pane-automation" aria-selected="false" tabindex="-1" data-settings-tab="automation">自动关联</button>
+  <button type="button" role="tab" id="settings-tab-backup" aria-controls="settings-pane-backup" aria-selected="false" tabindex="-1" data-settings-tab="backup">备份与快照</button>
 </nav>
 
 <div class="section-card mb-3" id="processStatusCard">
@@ -73,7 +73,7 @@
       <div class="row g-3">
         <div class="col-md-6 section-subcard"><label class="form-label">默认扩展名</label><input class="form-control" name="default_extensions" value="{{ settings.get('default_extensions','') }}"></div>
         <div class="col-md-6 section-subcard"><label class="form-label">默认排除目录</label><input class="form-control" name="default_exclude_dirs" value="{{ settings.get('default_exclude_dirs', 'sample,subs') }}"></div>
-        <div class="col-md-6 section-subcard"><label class="form-label">识别无扩展名视频</label><select class="form-select" name="video_content_sniffing_enabled"><option value="true" {% if settings.get('video_content_sniffing_enabled','true')=='true' %}selected{% endif %}>启用（按文件头判断）</option><option value="false" {% if settings.get('video_content_sniffing_enabled')=='false' %}selected{% endif %}>禁用</option></select><div class="form-text">用于扩展名缺失或未知、但实际是视频的文件。</div></div>
+        <div class="col-md-6 section-subcard"><label class="form-label">识别无扩展名视频</label><select class="form-select" name="video_content_sniffing_enabled"><option value="true" {% if settings.get('video_content_sniffing_enabled','true')=='true' %}selected{% endif %}>启用（按文件头判断）</option><option value="false" {% if settings.get('video_content_sniffing_enabled')=='false' %}selected{% endif %}>禁用</option></select></div>
       </div>
     </div>
 
@@ -84,8 +84,8 @@
         <div class="col-md-3 section-subcard"><label class="form-label">自动清理日志</label><select class="form-select" name="auto_clean_logs"><option value="true" {% if settings.get('auto_clean_logs')=='true' %}selected{% endif %}>启用</option><option value="false" {% if settings.get('auto_clean_logs')=='false' %}selected{% endif %}>禁用</option></select></div>
         <div class="col-md-3 section-subcard"><label class="form-label">应用日志单文件(MB)</label><input class="form-control" type="number" min="1" name="app_log_max_mb" value="{{ settings.get('app_log_max_mb', 10) }}"></div>
         <div class="col-md-3 section-subcard"><label class="form-label">应用日志保留文件数</label><input class="form-control" type="number" min="1" name="app_log_backup_count" value="{{ settings.get('app_log_backup_count', 5) }}"></div>
-        <div class="col-md-3 section-subcard"><label class="form-label">后台任务历史保留天数</label><input class="form-control" type="number" min="1" max="3650" name="job_queue_retention_days" value="{{ settings.get('job_queue_retention_days', 7) }}"><div class="form-text">首页“最近完成”仅保留该天数内的记录。</div></div>
-        <div class="col-md-3 section-subcard"><label class="form-label">后台任务历史最大条数</label><input class="form-control" type="number" min="20" max="10000" name="job_queue_max_finished" value="{{ settings.get('job_queue_max_finished', 200) }}"><div class="form-text">超出后自动清理最旧的已完成记录。</div></div>
+        <div class="col-md-3 section-subcard"><label class="form-label">后台任务历史保留天数</label><input class="form-control" type="number" min="1" max="3650" name="job_queue_retention_days" value="{{ settings.get('job_queue_retention_days', 7) }}"></div>
+        <div class="col-md-3 section-subcard"><label class="form-label">后台任务历史最大条数</label><input class="form-control" type="number" min="20" max="10000" name="job_queue_max_finished" value="{{ settings.get('job_queue_max_finished', 200) }}"></div>
       </div>
     </div>
 
@@ -105,7 +105,9 @@
         </div>
         <div class="col-md-4 section-subcard"><label class="form-label">Cross-seed 保护</label><select class="form-select" name="delete_protect_cross_seed"><option value="true" {% if settings.get('delete_protect_cross_seed','true')=='true' %}selected{% endif %}>开启（推荐）</option><option value="false" {% if settings.get('delete_protect_cross_seed')=='false' %}selected{% endif %}>关闭</option></select><div class="form-text">检测到同一内容被其他种子复用时，不自动删种，转为待确认。</div></div>
         <div class="col-md-4 section-subcard"><label class="form-label">删除对侧文件时使用回收站</label><select class="form-select" name="delete_recycle_bin_enabled"><option value="false" {% if settings.get('delete_recycle_bin_enabled','false')=='false' %}selected{% endif %}>否（直接删除）</option><option value="true" {% if settings.get('delete_recycle_bin_enabled')=='true' %}selected{% endif %}>是（推荐）</option></select><div class="form-text">开启后移入回收目录，避免不可逆误删。</div></div>
-        <div class="col-md-4 section-subcard"><label class="form-label">回收站目录</label><input class="form-control" name="delete_recycle_bin_dir" value="{{ settings.get('delete_recycle_bin_dir','/app/data/recycle') }}"><div class="form-text">容器路径，建议挂载到宿主机。</div></div>
+        <div class="col-md-4 section-subcard"><label class="form-label">回收站目录
+          <i class="fa-solid fa-circle-info hint-icon ms-1" data-bs-toggle="tooltip" title="容器路径，建议挂载到宿主机以便持久化。"></i>
+        </label><input class="form-control" name="delete_recycle_bin_dir" value="{{ settings.get('delete_recycle_bin_dir','/app/data/recycle') }}"></div>
         <div class="col-md-4 section-subcard"><label class="form-label">回收站保留天数</label><input class="form-control" type="number" min="1" max="3650" name="delete_recycle_retention_days" value="{{ settings.get('delete_recycle_retention_days',30) }}"></div>
         <div class="col-md-4 section-subcard"><label class="form-label">待判定来源保护</label><select class="form-select" name="pending_source_guard_enabled"><option value="true" {% if settings.get('pending_source_guard_enabled','true')=='true' %}selected{% endif %}>开启</option><option value="false" {% if settings.get('pending_source_guard_enabled')=='false' %}selected{% endif %}>关闭</option></select></div>
         <div class="col-md-4 section-subcard">
@@ -114,7 +116,9 @@
           </label>
           <input class="form-control" type="number" min="0" name="pending_source_guard_seconds" value="{{ settings.get('pending_source_guard_seconds', 900) }}">
         </div>
-        <div class="col-md-4 section-subcard"><label class="form-label">待判定告警阈值</label><input class="form-control" type="number" min="1" name="pending_source_warn_threshold" value="{{ settings.get('pending_source_warn_threshold', 200) }}"><div class="form-text">推荐 100-300，长期偏高建议排查路径映射与下载器连通。</div></div>
+        <div class="col-md-4 section-subcard"><label class="form-label">待判定告警阈值
+          <i class="fa-solid fa-circle-info hint-icon ms-1" data-bs-toggle="tooltip" title="建议 100-300；长期偏高时排查路径映射与下载器连通。"></i>
+        </label><input class="form-control" type="number" min="1" name="pending_source_warn_threshold" value="{{ settings.get('pending_source_warn_threshold', 200) }}"></div>
         <div class="col-md-4 section-subcard">
           <label class="form-label">待判定日志模式
             <i class="fa-solid fa-circle-info hint-icon ms-1" data-bs-toggle="tooltip" title="聚合：同类事件合并记录，日志更简洁；明细：每次都记录，便于排查。"></i>
@@ -123,7 +127,9 @@
         </div>
         <div class="col-md-4 section-subcard"><label class="form-label">批量异常熔断</label><select class="form-select" name="delete_anomaly_guard_enabled"><option value="true" {% if settings.get('delete_anomaly_guard_enabled','true')=='true' %}selected{% endif %}>开启（推荐）</option><option value="false" {% if settings.get('delete_anomaly_guard_enabled')=='false' %}selected{% endif %}>关闭</option></select><div class="form-text">命中数超过阈值且比例过高时中止本轮删除，避免挂载异常导致批量误删。</div></div>
         <div class="col-md-4 section-subcard"><label class="form-label">熔断最小命中数</label><input class="form-control" type="number" min="1" name="delete_anomaly_min_candidates" value="{{ settings.get('delete_anomaly_min_candidates', 50) }}"></div>
-        <div class="col-md-4 section-subcard"><label class="form-label">熔断缺失比例(%)</label><input class="form-control" type="number" min="1" max="100" name="delete_anomaly_max_ratio" value="{{ settings.get('delete_anomaly_max_ratio', 50) }}"><div class="form-text">默认 50%，仅在同时达到最小命中数时生效。</div></div>
+        <div class="col-md-4 section-subcard"><label class="form-label">熔断缺失比例(%)
+          <i class="fa-solid fa-circle-info hint-icon ms-1" data-bs-toggle="tooltip" title="默认 50%，仅在同时达到最小命中数时生效。"></i>
+        </label><input class="form-control" type="number" min="1" max="100" name="delete_anomaly_max_ratio" value="{{ settings.get('delete_anomaly_max_ratio', 50) }}"></div>
       </div>
     </div>
 
@@ -144,8 +150,12 @@
     <div class="section-card settings-section mb-3" id="settings-network">
       <div class="section-title mb-2">网络与通知</div>
       <div class="row g-3">
-        <div class="col-md-4 section-subcard"><label class="form-label">路径白名单根目录</label><input class="form-control" name="allowed_roots" value="{{ settings.get('allowed_roots','') }}" placeholder="/downloads,/media"><div class="form-text">多个目录用英文逗号分隔。</div></div>
-        <div class="col-md-4 section-subcard"><label class="form-label">统一外网代理地址</label><input class="form-control" name="proxy_url" value="{{ settings.get('proxy_url','') }}" placeholder="http://host.docker.internal:7890"><div class="form-text">留空表示直连；容器内不要写 127.0.0.1。任务单独设置代理时优先使用任务代理。</div></div>
+        <div class="col-md-4 section-subcard"><label class="form-label">路径白名单根目录
+          <i class="fa-solid fa-circle-info hint-icon ms-1" data-bs-toggle="tooltip" title="多个目录用英文逗号分隔。"></i>
+        </label><input class="form-control" name="allowed_roots" value="{{ settings.get('allowed_roots','') }}" placeholder="/downloads,/media"></div>
+        <div class="col-md-4 section-subcard"><label class="form-label">统一外网代理地址
+          <i class="fa-solid fa-circle-info hint-icon ms-1" data-bs-toggle="tooltip" title="留空表示直连；容器内不要写 127.0.0.1；任务单独设置代理时优先使用任务代理。"></i>
+        </label><input class="form-control" name="proxy_url" value="{{ settings.get('proxy_url','') }}" placeholder="http://host.docker.internal:7890"></div>
         <div class="col-md-4 section-subcard"><label class="form-label">Telegram API Base</label><input class="form-control" name="tg_api_base" value="{{ settings.get('tg_api_base','https://api.telegram.org') }}"></div>
       </div>
     </div>
@@ -154,26 +164,29 @@
       <div class="section-title mb-2">自动关联性能与匹配</div>
       <div class="row g-3">
         <div class="col-md-3 section-subcard"><label class="form-label">自动关联批次大小</label><input class="form-control" type="number" min="50" max="3000" name="backfill_batch_limit" value="{{ settings.get('backfill_batch_limit', 500) }}"></div>
-        <div class="col-md-3 section-subcard"><label class="form-label">候选上限</label><input class="form-control" type="number" min="20" max="500" name="backfill_max_candidates" value="{{ settings.get('backfill_max_candidates', 120) }}"><div class="form-text">应用于自动/快速回填；深度重试按时间预算执行。</div></div>
-        <div class="col-md-3 section-subcard"><label class="form-label">文件列表并发数</label><input class="form-control" type="number" min="1" max="16" name="backfill_file_fetch_workers" value="{{ settings.get('backfill_file_fetch_workers', 4) }}"><div class="form-text">推荐 2-6，过高会增加下载器压力。</div></div>
-        <div class="col-md-3 section-subcard"><label class="form-label">失败跳过阈值</label><input class="form-control" type="number" min="0" max="10" name="backfill_max_failures" value="{{ settings.get('backfill_max_failures', 2) }}"><div class="form-text">超过后不再自动回填，需要手动重置。</div></div>
-        <div class="col-md-3 section-subcard"><label class="form-label">深度重试预算(秒)</label><input class="form-control" type="number" min="30" max="600" name="backfill_deep_budget_seconds" value="{{ settings.get('backfill_deep_budget_seconds', 120) }}"><div class="form-text">超时仅记录日志，不增加失败计数。</div></div>
-        <div class="col-md-3 section-subcard"><label class="form-label">长期失败重置天数</label><input class="form-control" type="number" min="1" max="90" name="backfill_failure_retention_days" value="{{ settings.get('backfill_failure_retention_days', 7) }}"><div class="form-text">仅作用于默认关闭的“系统回填失败重置”定时任务。</div></div>
-        <div class="col-md-3 section-subcard"><label class="form-label">手动重置冷却(秒)</label><input class="form-control" type="number" min="0" max="3600" name="mapping_reset_cooldown_seconds" value="{{ settings.get('mapping_reset_cooldown_seconds', 60) }}"><div class="form-text">0=不限制；批量重置也遵守冷却。</div></div>
+        <div class="col-md-3 section-subcard"><label class="form-label">候选上限
+          <i class="fa-solid fa-circle-info hint-icon ms-1" data-bs-toggle="tooltip" title="应用于自动/快速回填；深度重试按时间预算执行。"></i>
+        </label><input class="form-control" type="number" min="20" max="500" name="backfill_max_candidates" value="{{ settings.get('backfill_max_candidates', 120) }}"></div>
+        <div class="col-md-3 section-subcard"><label class="form-label">文件列表并发数
+          <i class="fa-solid fa-circle-info hint-icon ms-1" data-bs-toggle="tooltip" title="建议 2-6，过高会增加下载器压力。"></i>
+        </label><input class="form-control" type="number" min="1" max="16" name="backfill_file_fetch_workers" value="{{ settings.get('backfill_file_fetch_workers', 4) }}"></div>
+        <div class="col-md-3 section-subcard"><label class="form-label">失败跳过阈值
+          <i class="fa-solid fa-circle-info hint-icon ms-1" data-bs-toggle="tooltip" title="超过后不再自动回填，需要手动重置。"></i>
+        </label><input class="form-control" type="number" min="0" max="10" name="backfill_max_failures" value="{{ settings.get('backfill_max_failures', 2) }}"></div>
+        <div class="col-md-3 section-subcard"><label class="form-label">深度重试预算(秒)
+          <i class="fa-solid fa-circle-info hint-icon ms-1" data-bs-toggle="tooltip" title="超时仅记录日志，不增加失败计数。"></i>
+        </label><input class="form-control" type="number" min="30" max="600" name="backfill_deep_budget_seconds" value="{{ settings.get('backfill_deep_budget_seconds', 120) }}"></div>
+        <div class="col-md-3 section-subcard"><label class="form-label">长期失败重置天数
+          <i class="fa-solid fa-circle-info hint-icon ms-1" data-bs-toggle="tooltip" title="仅作用于默认关闭的“系统回填失败重置”定时任务。"></i>
+        </label><input class="form-control" type="number" min="1" max="90" name="backfill_failure_retention_days" value="{{ settings.get('backfill_failure_retention_days', 7) }}"></div>
+        <div class="col-md-3 section-subcard"><label class="form-label">手动重置冷却(秒)
+          <i class="fa-solid fa-circle-info hint-icon ms-1" data-bs-toggle="tooltip" title="0=不限制；批量重置也遵守冷却。"></i>
+        </label><input class="form-control" type="number" min="0" max="3600" name="mapping_reset_cooldown_seconds" value="{{ settings.get('mapping_reset_cooldown_seconds', 60) }}"></div>
         <div class="col-12 section-subcard">
           <label class="form-label">路径映射规则
-            <i class="fa-solid fa-circle-info hint-icon ms-1" data-bs-toggle="tooltip" title="用于把本机路径转换为下载器看到的路径。格式：源路径=>目标路径；多条规则用分号分隔。"></i>
+            <i class="fa-solid fa-circle-info hint-icon ms-1" data-bs-toggle="tooltip" title="源路径=>目标路径；多条用分号分隔，按前缀匹配，建议写到目录层级。不确定时保留空值并在映射页观察待判定记录。"></i>
           </label>
           <input class="form-control" name="backfill_path_mappings" value="{{ settings.get('backfill_path_mappings','') }}" placeholder="/host/path=>/container/path;/a=>/b">
-          <div class="form-text mt-1">
-            示例：<code>/volume1/downloads=>/downloads;/mnt/media=>/media</code>
-          </div>
-          <details class="mt-2">
-            <summary class="small text-muted">使用说明（点击展开）</summary>
-            <div class="small text-muted mt-1">
-              1) 左侧写应用侧真实路径，右侧写下载器返回的路径；2) 匹配按前缀进行，建议写到目录层级；3) 多条规则用分号分隔；4) 不确定时先保留空值并在映射页观察待判定记录。
-            </div>
-          </details>
         </div>
       </div>
     </div>
@@ -269,9 +282,12 @@
       if(next){ ev.preventDefault(); show(next.dataset.settingsTab); next.focus(); }
     });
   });
-  var hash=(location.hash||'').replace('#','');
-  var initial=alias[hash] || (hash.indexOf('settings-')===0 ? hash.slice('settings-'.length) : '');
-  show(initial || tabs[0].dataset.settingsTab);
+  function tabFromHash(){
+    var hash=(location.hash||'').replace('#','');
+    return alias[hash] || (hash.indexOf('settings-')===0 ? hash.slice('settings-'.length) : '');
+  }
+  show(tabFromHash() || tabs[0].dataset.settingsTab);
+  window.addEventListener('hashchange', function(){ show(tabFromHash() || tabs[0].dataset.settingsTab); });
 })();
 </script>
 {% endblock %}

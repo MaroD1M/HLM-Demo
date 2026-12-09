@@ -12,23 +12,24 @@
   {% endif %}
   {% if items %}
   <div class="table-responsive">
-    <table class="table align-middle">
+    <table class="table align-middle list-card-table">
       <thead><tr><th>原路径</th><th>回收路径</th><th>大小</th><th>时间</th><th>状态</th><th>操作</th></tr></thead>
       <tbody>
       {% for item in items %}
       <tr>
-        <td class="wrap-any">{{ item.original_path }}</td>
-        <td class="wrap-any small">{{ item.recycled_path }}</td>
-        <td class="text-nowrap">{% set sz = item.size or 0 %}{% if sz >= 1073741824 %}{{ '%.1f'|format(sz / 1073741824) }} GB{% elif sz >= 1048576 %}{{ '%.1f'|format(sz / 1048576) }} MB{% elif sz >= 1024 %}{{ '%.1f'|format(sz / 1024) }} KB{% else %}{{ sz }} B{% endif %}</td>
-        <td class="text-nowrap small">{{ fmt_dt(item.created_at) }}</td>
-        <td>{% if item.restored_at %}<span class="badge text-bg-secondary">已恢复</span>{% else %}<span class="badge text-bg-success">在回收站</span>{% endif %}</td>
-        <td>
+        <td class="wrap-any" data-label="原路径">{{ item.original_path }}</td>
+        <td class="wrap-any small" data-label="回收路径">{{ item.recycled_path }}</td>
+        <td class="text-nowrap" data-label="大小">{% set sz = item.size or 0 %}{% if sz >= 1073741824 %}{{ '%.1f'|format(sz / 1073741824) }} GB{% elif sz >= 1048576 %}{{ '%.1f'|format(sz / 1048576) }} MB{% elif sz >= 1024 %}{{ '%.1f'|format(sz / 1024) }} KB{% else %}{{ sz }} B{% endif %}</td>
+        <td class="text-nowrap small" data-label="时间">{{ fmt_dt(item.created_at) }}</td>
+        <td data-label="状态">{% if item.restored_at %}<span class="status-pill">已恢复</span>{% else %}<span class="status-pill is-success">在回收站</span>{% endif %}</td>
+        <td class="col-actions">
+          <div class="actions-row">
           {% if not item.restored_at %}
-          <form action="/recycle/restore/{{ item.id }}" method="POST" class="d-inline">
+          <form action="/recycle/restore/{{ item.id }}" method="POST" class="d-inline m-0">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button class="btn btn-sm btn-outline-primary" type="submit">恢复</button>
           </form>
-          <form action="/recycle/delete/{{ item.id }}" method="POST" class="d-inline" data-confirm="确认永久删除？不可恢复。">
+          <form action="/recycle/delete/{{ item.id }}" method="POST" class="d-inline m-0" data-confirm="确认永久删除？不可恢复。">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             {% if settings_passphrase_required %}
             <input class="form-control form-control-sm d-inline-block" style="width:150px" type="password" name="critical_passphrase" placeholder="关键口令" aria-label="关键操作口令">
@@ -36,11 +37,12 @@
             <button class="btn btn-sm btn-outline-danger" type="submit">永久删除</button>
           </form>
           {% else %}
-          <form action="/recycle/delete/{{ item.id }}" method="POST" class="d-inline">
+          <form action="/recycle/delete/{{ item.id }}" method="POST" class="d-inline m-0">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button class="btn btn-sm btn-outline-secondary" type="submit">移除记录</button>
           </form>
           {% endif %}
+          </div>
         </td>
       </tr>
       {% endfor %}

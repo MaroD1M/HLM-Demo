@@ -37,3 +37,11 @@ body {
   filter: brightness(1.03);
   color: #ffffff;
 }
+
+.auth-logo {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  display: inline-block;
+  box-shadow: 0 10px 24px rgba(8, 30, 52, 0.18);
+}

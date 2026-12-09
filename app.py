@@ -375,7 +375,7 @@ def get_release_info(force_refresh=False, allow_network=True):
             'has_update': False,
             'repo': repo,
             'checked_at': cached_at or '-',
-            'message': '已关闭版本检查',
+            'message': '版本检查默认关闭，可手动检查',
         }
 
     ttl = int(get_config('version_check_cache_minutes', '720') or '720')
@@ -632,17 +632,31 @@ def ensure_csrf_token():
 
 
 HUB_TABS = (
-    ('媒体库', (('任务', '/hardlink'), ('映射与缓存', '/mapping'), ('回收站', '/recycle'))),
-    ('下载与通知', (('下载器', '/downloader'), ('通知器', '/notifier'), ('疑似误删', '/delete-monitor'))),
-    ('运行与诊断', (('日志与执行', '/logs'), ('系统诊断', '/diagnostics'))),
-    ('设置', (('系统设置', '/settings'), ('安全与版本', '/settings/devops'))),
+    ('媒体库', (
+        ('任务', '/hardlink', 'fa-solid fa-link'),
+        ('映射与缓存', '/mapping', 'fa-solid fa-diagram-project'),
+        ('回收站', '/recycle', 'fa-solid fa-recycle'),
+    )),
+    ('下载与通知', (
+        ('下载器', '/downloader', 'fa-solid fa-download'),
+        ('通知器', '/notifier', 'fa-regular fa-bell'),
+        ('疑似误删', '/delete-monitor', 'fa-solid fa-shield-halved'),
+    )),
+    ('运行与诊断', (
+        ('日志与执行', '/logs', 'fa-solid fa-list-check'),
+        ('系统诊断', '/diagnostics', 'fa-solid fa-stethoscope'),
+    )),
+    ('设置', (
+        ('系统设置', '/settings', 'fa-solid fa-gear'),
+        ('安全与版本', '/settings/devops', 'fa-solid fa-shield-halved'),
+    )),
 )
 
 
 def _hub_tabs_for_path(path):
     best = None
     for name, tabs in HUB_TABS:
-        for _label, href in tabs:
+        for _label, href, _icon in tabs:
             if path == href or path.startswith(href.rstrip('/') + '/'):
                 if best is None or len(href) > len(best['active']):
                     best = {'name': name, 'tabs': tabs, 'active': href}
@@ -661,6 +675,7 @@ def inject_csrf_token():
     return {
         'csrf_token': ensure_csrf_token(),
         'fmt_dt': format_datetime_local,
+        'relative_time': format_relative_time,
         'auth_enabled': _auth_enabled(),
         'is_logged_in': _is_logged_in(),
         'app_version': app.config.get('APP_VERSION', 'dev'),
@@ -691,6 +706,36 @@ def format_datetime_local(dt_obj, fmt='%Y-%m-%d %H:%M:%S'):
             return dt_obj.strftime(fmt)
         except Exception:
             return str(dt_obj)
+
+
+def format_relative_time(dt_obj):
+    if not dt_obj:
+        return '-'
+    if isinstance(dt_obj, str):
+        raw = dt_obj.strip()
+        if not raw:
+            return '-'
+        try:
+            dt_obj = datetime.fromisoformat(raw.replace('Z', '+00:00'))
+        except Exception:
+            return '-'
+    if dt_obj.tzinfo is None:
+        dt_obj = dt_obj.replace(tzinfo=UTC)
+    try:
+        local = dt_obj.astimezone(APP_TZ)
+        seconds = (datetime.now(APP_TZ) - local).total_seconds()
+    except Exception:
+        return '-'
+    seconds = max(0, seconds)
+    if seconds < 60:
+        return '刚刚'
+    if seconds < 3600:
+        return f'{int(seconds // 60)} 分钟前'
+    if seconds < 86400:
+        return f'{int(seconds // 3600)} 小时前'
+    if seconds < 86400 * 7:
+        return f'{int(seconds // 86400)} 天前'
+    return local.strftime('%m-%d %H:%M')
 
 
 @app.before_request

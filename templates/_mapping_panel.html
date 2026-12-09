@@ -12,7 +12,6 @@
       </form>
       <input type="hidden" id="mapFilteredTotal" value="{{ map_total }}">
       <div class="mb-2 d-flex gap-2 flex-wrap align-items-center">
-        <span id="mapSelectionTip" class="badge text-bg-secondary">已选本页 0 项</span>
         <div class="dropdown d-inline-block">
           <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">选择</button>
           <ul class="dropdown-menu">
@@ -22,22 +21,6 @@
             <li><button type="button" class="dropdown-item" onclick="invertCurrentPage('map-check')">反选本页</button></li>
           </ul>
         </div>
-        <span id="mapBulkActions" class="gap-2 flex-wrap align-items-center" style="display:none">
-          <div class="dropdown d-inline-block">
-            <button type="button" class="btn btn-sm btn-outline-danger dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">批量操作</button>
-            <ul class="dropdown-menu">
-              <li><button type="button" class="dropdown-item" onclick="submitBulkSelection('mapBulkForm','map-check','map_ids','确认批量删除选中的映射记录？仅删除数据库映射，不删除真实文件。')">删除映射</button></li>
-              <li><button type="button" class="dropdown-item" onclick="submitBulkSelection('mapResetForm','map-check','map_ids','确认批量重置选中的映射失败计数？')">重置失败计数</button></li>
-            </ul>
-          </div>
-          <div class="dropdown d-inline-block">
-            <button type="button" class="btn btn-sm btn-outline-success dropdown-toggle" data-bs-toggle="dropdown" data-process-requires="worker">批量映射重试</button>
-            <ul class="dropdown-menu">
-              <li><button type="button" class="dropdown-item" onclick="submitBulkRetry('fast')">快速重试</button></li>
-              <li><button type="button" class="dropdown-item" onclick="submitBulkRetry('deep')">深度重试</button></li>
-            </ul>
-          </div>
-        </span>
         <a class="badge text-bg-secondary align-self-center" href="/settings#processStatusCard" data-process-badge="worker">Worker 检查中</a>
       </div>
 
@@ -61,7 +44,7 @@
                     {% else %}
                       <span class="badge bg-light text-dark">手动文件</span>
                     {% endif %}
-                    {% if m.torrent_hash %}<span class="badge text-bg-success">已关联</span>{% else %}<span class="badge text-bg-secondary">未关联</span>{% endif %}
+                    {% if m.torrent_hash %}<span class="status-pill is-success">已关联</span>{% else %}<span class="status-pill">未关联</span>{% endif %}
                   </div>
                 </td>
                 <td data-label="回填">
@@ -89,24 +72,32 @@
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     <input type="hidden" name="map_id" value="{{ m.id }}">
                     <input type="hidden" name="retry_mode" value="fast">
-                    <button class="btn btn-sm btn-outline-primary" data-bs-toggle="tooltip" title="快速重试：仅扫描有限候选，优先降低下载器CPU占用">快速重试</button>
-                  </form>
-                  <form action="/mapping/link/retry" method="POST" class="m-0 js-ajax-form" data-target="mappingPanel">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <input type="hidden" name="map_id" value="{{ m.id }}">
-                    <input type="hidden" name="retry_mode" value="deep">
-                    <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="tooltip" title="深度重试：忽略分类过滤，全量扫描种子文件并允许全量回退，可能增加下载器负载">深度重试</button>
+                    <button class="btn btn-sm btn-brand">快速重试</button>
                   </form>
                   {% endif %}
-                  <form action="/mapping/link/reset-fail/{{ m.id }}" method="POST" class="m-0 js-ajax-form" data-target="mappingPanel" data-confirm="确认将该映射的失败计数清零？">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="tooltip" title="将该记录失败计数清零并清空上次失败时间">重置失败计数</button>
-                  </form>
-                  <form action="/mapping/link/delete" method="POST" class="m-0 js-ajax-form" data-target="mappingPanel" data-confirm="确认删除该映射记录？仅删除数据库映射，不删除真实文件。">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <input type="hidden" name="map_id" value="{{ m.id }}">
-                    <button class="btn btn-sm btn-outline-danger" data-bs-toggle="tooltip" title="仅删除映射记录，不删除真实文件">删除映射</button>
-                  </form>
+                  <div class="dropdown">
+                    <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="更多操作"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                      {% if not m.torrent_hash %}
+                      <li><form action="/mapping/link/retry" method="POST" class="m-0 js-ajax-form" data-target="mappingPanel">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="map_id" value="{{ m.id }}">
+                        <input type="hidden" name="retry_mode" value="deep">
+                        <button class="dropdown-item" type="submit">深度重试</button>
+                      </form></li>
+                      {% endif %}
+                      <li><form action="/mapping/link/reset-fail/{{ m.id }}" method="POST" class="m-0 js-ajax-form" data-target="mappingPanel" data-confirm="确认将该映射的失败计数清零？">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button class="dropdown-item" type="submit">重置失败计数</button>
+                      </form></li>
+                      <li><hr class="dropdown-divider"></li>
+                      <li><form action="/mapping/link/delete" method="POST" class="m-0 js-ajax-form" data-target="mappingPanel" data-confirm="确认删除该映射记录？仅删除数据库映射，不删除真实文件。">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="map_id" value="{{ m.id }}">
+                        <button class="dropdown-item text-danger" type="submit">删除映射</button>
+                      </form></li>
+                    </ul>
+                  </div>
                 </div></td>
               </tr>
               {% endfor %}
@@ -116,6 +107,25 @@
           </tbody>
         </table>
       </div>
+      <div id="mapBulkActions" class="selection-bar" style="display:none">
+        <span id="mapSelectionTip" class="badge text-bg-secondary">已选本页 0 项</span>
+        <div class="dropdown d-inline-block">
+          <button type="button" class="btn btn-sm btn-outline-danger dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">批量操作</button>
+          <ul class="dropdown-menu">
+            <li><button type="button" class="dropdown-item" onclick="submitBulkSelection('mapBulkForm','map-check','map_ids','确认批量删除选中的映射记录？仅删除数据库映射，不删除真实文件。')">删除映射</button></li>
+            <li><button type="button" class="dropdown-item" onclick="submitBulkSelection('mapResetForm','map-check','map_ids','确认批量重置选中的映射失败计数？')">重置失败计数</button></li>
+          </ul>
+        </div>
+        <div class="dropdown d-inline-block">
+          <button type="button" class="btn btn-sm btn-outline-success dropdown-toggle" data-bs-toggle="dropdown" data-process-requires="worker">批量映射重试</button>
+          <ul class="dropdown-menu">
+            <li><button type="button" class="dropdown-item" onclick="submitBulkRetry('fast')">快速重试</button></li>
+            <li><button type="button" class="dropdown-item" onclick="submitBulkRetry('deep')">深度重试</button></li>
+          </ul>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="clearSelection('map-check')">取消选择</button>
+      </div>
+
       <div class="panel-pagination">
         <small class="text-muted">第 {{ map_page }} / {{ map_total_pages }} 页</small>
         <div>
@@ -132,7 +142,6 @@
       </form>
       <input type="hidden" id="cacheFilteredTotal" value="{{ cache_total }}">
       <div class="mb-2 d-flex gap-2 flex-wrap align-items-center">
-        <span id="cacheSelectionTip" class="badge text-bg-secondary">已选本页 0 项</span>
         <div class="dropdown d-inline-block">
           <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">选择</button>
           <ul class="dropdown-menu">
@@ -142,9 +151,6 @@
             <li><button type="button" class="dropdown-item" onclick="invertCurrentPage('cache-check')">反选本页</button></li>
           </ul>
         </div>
-        <span id="cacheBulkActions" class="gap-2 flex-wrap align-items-center" style="display:none">
-          <button type="button" class="btn btn-sm btn-outline-danger" onclick="submitBulkSelection('cacheBulkForm','cache-check','cache_ids','确认批量删除选中的缓存记录？删除后这些源文件可再次硬链接。')">批量删除缓存</button>
-        </span>
       </div>
 
       <div class="table-responsive table-shell">
@@ -172,6 +178,12 @@
           </tbody>
         </table>
       </div>
+      <div id="cacheBulkActions" class="selection-bar" style="display:none">
+        <span id="cacheSelectionTip" class="badge text-bg-secondary">已选本页 0 项</span>
+        <button type="button" class="btn btn-sm btn-outline-danger" onclick="submitBulkSelection('cacheBulkForm','cache-check','cache_ids','确认批量删除选中的缓存记录？删除后这些源文件可再次硬链接。')">批量删除缓存</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="clearSelection('cache-check')">取消选择</button>
+      </div>
+
       <div class="panel-pagination">
         <small class="text-muted">第 {{ cache_page }} / {{ cache_total_pages }} 页</small>
         <div>
