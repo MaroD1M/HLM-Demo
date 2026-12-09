@@ -1,4 +1,4 @@
-# HLM-Demo 部署与运维指南（v0.5.5）
+# HLM-Demo 部署与运维指南（v0.5.6）
 
 本文档面向生产/实测部署。v0.5.3 起默认使用单个 `hlm` 容器，worker/scheduler 由应用内嵌监管；`docker-compose.prod.yml` 仍支持分离部署。
 
@@ -10,7 +10,7 @@
 
 已发布镜像：
 
-- `ghcr.io/marod1m/hlm-demo:v0.5.5`
+- `ghcr.io/marod1m/hlm-demo:v0.5.6`
 - `ghcr.io/marod1m/hlm-demo:latest`
 
 镜像 digest 以 GitHub Packages 页面为准，避免文档中的 digest 随重建失效。
@@ -116,7 +116,7 @@ cat data/instance/setup_token.txt
 ```
 
 3. 输入令牌，创建管理员用户名和密码。
-4. 登录后在“安全与版本 -> 管理员安全”可改密、启用 TOTP 2FA。
+4. 登录后在“安全与版本 -> 管理员安全”可修改密码。
 
 如果明确接受无认证访问，可在 `.env` 设置：
 
@@ -213,24 +213,26 @@ v0.5.1 起彻底移除应用内开发模式：不再自动拉取 Git 仓库、�
 
 ```bash
 curl http://127.0.0.1:5000/api/health
-curl http://127.0.0.1:5000/api/v1/openapi.json
-curl http://127.0.0.1:5000/api/v1/metrics
+curl http://127.0.0.1:5000/api/v1/jobs
 ```
 
-如果设置了 `api_access_token`：
-
-```bash
-curl -H "X-API-Token: 你的令牌" http://127.0.0.1:5000/api/v1/jobs
-```
-
-创建后台任务：
+创建后台任务（本地无认证模式）：
 
 ```bash
 curl -X POST http://127.0.0.1:5000/api/v1/jobs \
   -H 'Content-Type: application/json' \
-  -H 'X-API-Token: 你的令牌' \
   -d '{"type":"hardlink","target_id":1}'
 ```
+
+> API 与页面共用登录态；启用登录时请先登录再调用。
+
+### 升级兼容性
+
+- 数据库 schema 仍为 v17，无需迁移。
+- 新增配置项启动时自动补写；已移除功能的旧配置行不会影响运行。
+- 旧页面路由全部保留，书签可继续使用。
+- 旧任务与 Cron 配置保持兼容；无法识别的 Cron 会落到“自定义”表达式。
+- 静态资源按版本缓存，升级后自动失效；本地开发可设置 `HLM_STATIC_MAX_AGE_SECONDS=0`。
 
 ## 11. 常见问题
 
@@ -280,22 +282,22 @@ bash scripts/build_image.sh
 或手动：
 
 ```bash
-docker build -t ghcr.io/marod1m/hlm-demo:v0.5.5 .
-docker tag ghcr.io/marod1m/hlm-demo:v0.5.5 ghcr.io/marod1m/hlm-demo:latest
+docker build -t ghcr.io/marod1m/hlm-demo:v0.5.6 .
+docker tag ghcr.io/marod1m/hlm-demo:v0.5.6 ghcr.io/marod1m/hlm-demo:latest
 ```
 
 推送：
 
 ```bash
-docker push ghcr.io/marod1m/hlm-demo:v0.5.5
+docker push ghcr.io/marod1m/hlm-demo:v0.5.6
 docker push ghcr.io/marod1m/hlm-demo:latest
 ```
 
 或打 tag 触发 GitHub Actions：
 
 ```bash
-git tag v0.5.5
-git push origin v0.5.5
+git tag v0.5.6
+git push origin v0.5.6
 ```
 
 CI 会构建 `linux/amd64` 与 `linux/arm64` 镜像并推送到 GHCR。

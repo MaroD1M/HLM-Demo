@@ -1,4 +1,4 @@
-# HLM-Demo 操作指南（v0.5.5）
+# HLM-Demo 操作指南（v0.5.6）
 
 本文档说明首次初始化、任务配置、删除保护、映射回填、回收站、定时任务、通知和诊断流程。
 
@@ -44,7 +44,6 @@ cat data/instance/setup_token.txt
 
 4. 输入令牌、管理员用户名和密码。
 5. 登录后进入仪表盘。
-6. 建议立即在“安全与版本 -> 管理员安全”启用 TOTP 2FA。
 
 如果明确接受无认证访问，可设置：
 
@@ -212,13 +211,12 @@ HLM_ALLOW_NO_AUTH=true
 - 备份
 - 后台服务（Worker / Scheduler）
 - 安全与版本
-- 管理员安全
+- 管理员密码
 - 可选安全策略
 
 ## 13. 安全建议
 
 - 首次初始化必须使用令牌。
-- 管理员启用 TOTP 2FA。
 - HTTPS 后设置 `SESSION_COOKIE_SECURE=true`。
 - 可信反代后设置 `TRUST_PROXY_HEADERS=true`。
 - 配置 `allowed_roots`。

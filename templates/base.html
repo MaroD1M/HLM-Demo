@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}Hardlink Manager{% endblock %}</title>
-  <script>(function(){try{var t=localStorage.getItem("hlm-theme");if(t){document.documentElement.dataset.theme=t;}}catch(e){}})();</script>
+  <script>(function(){try{var q=new URLSearchParams(location.search).get("theme");var t=(q==="dark"||q==="light")?q:localStorage.getItem("hlm-theme");if(t){document.documentElement.dataset.theme=t;if(q)localStorage.setItem("hlm-theme",t);}}catch(e){}})();</script>
   <link href="/static/vendor/bootstrap/bootstrap.min.css?v={{ app_version }}" rel="stylesheet">
   <link href="/static/vendor/fontawesome/css/all.min.css?v={{ app_version }}" rel="stylesheet">
   <link href="/static/css/tokens.css?v={{ app_version }}" rel="stylesheet">
@@ -28,28 +28,17 @@
       </span>
     </div>
     <nav class="nav flex-column">
-      <div class="nav-group-label">概览</div>
-      <a class="nav-link {% if request.path=='/' %}active{% endif %}" href="/"><i class="fa-solid fa-gauge"></i><span>仪表盘</span></a>
-      <div class="nav-group-label">任务</div>
-      <a class="nav-link {% if request.path.startswith('/hardlink') %}active{% endif %}" href="/hardlink"><i class="fa-solid fa-link"></i><span>硬链接任务</span></a>
-      <a class="nav-link {% if request.path.startswith('/delete-monitor') %}active{% endif %}" href="/delete-monitor"><i class="fa-solid fa-shield-halved"></i><span>疑似误删处理</span></a>
-      <a class="nav-link {% if request.path.startswith('/cron') %}active{% endif %}" href="/cron"><i class="fa-regular fa-clock"></i><span>定时任务</span></a>
-      <div class="nav-group-label">配置</div>
-      <a class="nav-link {% if request.path.startswith('/downloader') %}active{% endif %}" href="/downloader"><i class="fa-solid fa-download"></i><span>下载器</span></a>
-      <a class="nav-link {% if request.path.startswith('/notifier') %}active{% endif %}" href="/notifier"><i class="fa-regular fa-bell"></i><span>通知器</span></a>
-      <a class="nav-link {% if request.path.startswith('/mapping') %}active{% endif %}" href="/mapping"><i class="fa-solid fa-diagram-project"></i><span>映射与缓存</span></a>
-      <a class="nav-link {% if request.path.startswith('/recycle') %}active{% endif %}" href="/recycle"><i class="fa-solid fa-recycle"></i><span>回收站</span></a>
-      <div class="nav-group-label">系统</div>
-      <a class="nav-link {% if request.path.startswith('/logs') %}active{% endif %}" href="/logs"><i class="fa-solid fa-list-check"></i><span>日志与执行</span></a>
-      <a class="nav-link {% if request.path=='/settings' %}active{% endif %}" href="/settings"><i class="fa-solid fa-gear"></i><span>系统设置</span></a>
-      <a class="nav-link {% if request.path.startswith('/settings/devops') %}active{% endif %}" href="/settings/devops#version"><i class="fa-solid fa-shield-halved"></i><span>安全与版本</span></a>
-      <a class="nav-link {% if request.path.startswith('/diagnostics') %}active{% endif %}" href="/diagnostics"><i class="fa-solid fa-stethoscope"></i><span>系统诊断</span></a>
+      <a class="nav-link {% if request.path=='/' %}active{% endif %}" href="/"><i class="fa-solid fa-gauge"></i><span>概览</span></a>
+      <a class="nav-link {% if request.path.startswith('/hardlink') or request.path.startswith('/mapping') or request.path.startswith('/recycle') %}active{% endif %}" href="/hardlink"><i class="fa-solid fa-photo-film"></i><span>媒体库</span></a>
+      <a class="nav-link {% if request.path.startswith('/downloader') or request.path.startswith('/notifier') or request.path.startswith('/delete-monitor') %}active{% endif %}" href="/downloader"><i class="fa-solid fa-download"></i><span>下载与通知</span></a>
+      <a class="nav-link {% if request.path.startswith('/cron') %}active{% endif %}" href="/cron"><i class="fa-regular fa-clock"></i><span>计划任务</span></a>
+      <a class="nav-link {% if request.path.startswith('/logs') or request.path.startswith('/diagnostics') %}active{% endif %}" href="/logs"><i class="fa-solid fa-list-check"></i><span>运行与诊断</span></a>
+      <a class="nav-link {% if request.path.startswith('/settings') %}active{% endif %}" href="/settings"><i class="fa-solid fa-gear"></i><span>设置</span></a>
     </nav>
     <div class="side-version">
       <a class="version-pill" href="/settings/devops#version" title="查看版本与更新">
         <i class="fa-solid fa-code-branch" aria-hidden="true"></i>
         <span>版本 {{ app_version }}</span>
-        <span id="versionUpdateDot" class="version-dot d-none" aria-label="发现新版本"></span>
       </a>
     </div>
     <button type="button" class="btn btn-sm btn-outline-light w-100 mt-3" id="themeToggle" aria-label="切换主题">
@@ -71,6 +60,13 @@
         {% endfor %}
       {% endif %}
     {% endwith %}
+    {% if hub_tabs %}
+    <nav class="hub-tabs" aria-label="{{ hub_tabs.name }}">
+      {% for label, href in hub_tabs.tabs %}
+      <a class="hub-tab {% if hub_tabs.active==href %}active{% endif %}" href="{{ href }}">{{ label }}</a>
+      {% endfor %}
+    </nav>
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
 </div>
@@ -227,13 +223,24 @@ window.HLMAjax={
   replacePanel(targetId, html){
     const panel=document.getElementById(targetId);
     if(!panel) return false;
+    const active=document.activeElement;
+    const hadFocus=!!(active && panel.contains(active));
+    const activeId=active && active.id ? active.id : '';
+    const activeName=active && active.getAttribute ? (active.getAttribute('name')||'') : '';
     panel.innerHTML=html;
     document.querySelectorAll('.modal.show').forEach((m)=>{const inst=bootstrap.Modal.getInstance(m);if(inst){inst.hide();}});
     document.querySelectorAll('.modal-backdrop').forEach((b)=>b.remove());
     document.body.classList.remove('modal-open');
     document.body.style.removeProperty('padding-right');
     document.querySelectorAll('.modal form.js-ajax-form').forEach((f)=>{ if(f.hasAttribute('data-keep-values')) return; try{f.reset&&f.reset();}catch(_){}});
-    window.HLMAjax.bind();window.HLMAjax.bindFilters&&window.HLMAjax.bindFilters();if(window.HLMProcessStatus) window.HLMProcessStatus.reapply();if(window.bindCronPreview) window.bindCronPreview();if(window.initCronEditModal) window.initCronEditModal();if(window.bindMappingPanel) window.bindMappingPanel();if(window.bindLogMsgToggles) window.bindLogMsgToggles();if(window.HLMHelpToggleBind) window.HLMHelpToggleBind();if(window.HLMCopyBind) window.HLMCopyBind();if(window.HLMInitTooltips) window.HLMInitTooltips();
+    window.HLMAjax.bind();window.HLMAjax.bindFilters&&window.HLMAjax.bindFilters();if(window.HLMProcessStatus) window.HLMProcessStatus.reapply();if(window.HLMSyncAria) window.HLMSyncAria();if(window.HLMEnhanceSwitches) window.HLMEnhanceSwitches();if(window.bindCronPreview) window.bindCronPreview();if(window.initCronEditModal) window.initCronEditModal();if(window.bindMappingPanel) window.bindMappingPanel();if(window.bindLogMsgToggles) window.bindLogMsgToggles();if(window.HLMHelpToggleBind) window.HLMHelpToggleBind();if(window.HLMCopyBind) window.HLMCopyBind();if(window.HLMInitTooltips) window.HLMInitTooltips();
+    if(hadFocus){
+      let target=null;
+      if(activeId) target=document.getElementById(activeId);
+      if(!target && activeName) target=panel.querySelector('[name="'+activeName+'"]');
+      if(!target) target=panel.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+      if(target && typeof target.focus==='function') target.focus({preventScroll:true});
+    }
     return true;
   },
   refreshPanel(targetId){
@@ -397,6 +404,7 @@ window.HLMAjax.bindFilters=function(){
           window.HLMAjax.bind();
           window.HLMAjax.bindFilters();
           if(window.HLMProcessStatus) window.HLMProcessStatus.reapply();
+          if(window.HLMEnhanceSwitches) window.HLMEnhanceSwitches();
           if(window.bindCronPreview) window.bindCronPreview();
           if(window.initCronEditModal) window.initCronEditModal();
           if(window.bindMappingPanel) window.bindMappingPanel();if(window.bindLogMsgToggles) window.bindLogMsgToggles();if(window.HLMHelpToggleBind) window.HLMHelpToggleBind();if(window.HLMCopyBind) window.HLMCopyBind();if(window.HLMInitTooltips) window.HLMInitTooltips();
@@ -413,6 +421,46 @@ window.HLMTheme={
   apply(theme){document.documentElement.dataset.theme=theme;try{localStorage.setItem('hlm-theme',theme);}catch(e){} const label=document.getElementById('themeToggleLabel'); if(label) label.textContent=theme==='dark'?'浅色模式':'深色模式';},
   toggle(){this.apply(this.current()==='dark'?'light':'dark');}
 };
+window.HLMSyncAria=function(){
+  document.querySelectorAll('.nav-link.active, .hub-tab.active').forEach(function(el){ el.setAttribute('aria-current','page'); });
+  document.querySelectorAll('.nav-link:not(.active), .hub-tab:not(.active)').forEach(function(el){ el.removeAttribute('aria-current'); });
+};
+
+window.HLMEnhanceSwitches=function(root){
+  (root || document).querySelectorAll('select.form-select[name]').forEach(function(sel){
+    if(sel.dataset.switchEnhanced==='1') return;
+    var options=[].slice.call(sel.options || []);
+    if(options.length!==2) return;
+    var values=options.map(function(o){return o.value;}).sort().join(',');
+    if(values!=='false,true') return;
+    var wrapper=sel.closest('.section-subcard') || sel.parentElement;
+    var labelEl=wrapper ? wrapper.querySelector('label.form-label') : null;
+    var labelText=labelEl ? labelEl.textContent.trim() : sel.getAttribute('name');
+    sel.dataset.switchEnhanced='1';
+    sel.classList.add('d-none');
+    var label=document.createElement('label');
+    label.className='switch';
+    var input=document.createElement('input');
+    input.type='checkbox'; input.className='switch-input'; input.setAttribute('role','switch');
+    input.checked=sel.value==='true';
+    if(labelText) input.setAttribute('aria-label', labelText);
+    var track=document.createElement('span'); track.className='switch-track'; track.setAttribute('aria-hidden','true');
+    var thumb=document.createElement('span'); thumb.className='switch-thumb'; track.appendChild(thumb);
+    var state=document.createElement('span'); state.className='switch-state';
+    var trueText=(options.filter(function(o){return o.value==='true';})[0]||{}).textContent || '启用';
+    var falseText=(options.filter(function(o){return o.value==='false';})[0]||{}).textContent || '禁用';
+    function updateState(){ state.textContent=input.checked ? trueText.trim() : falseText.trim(); }
+    input.addEventListener('change', function(){
+      sel.value=input.checked ? 'true' : 'false';
+      updateState();
+      sel.dispatchEvent(new Event('change',{bubbles:true}));
+    });
+    updateState();
+    label.appendChild(input); label.appendChild(track); label.appendChild(state);
+    sel.parentElement.insertBefore(label, sel.nextSibling);
+  });
+};
+
 window.HLMProcessStatus={
   _timer:null,
   _last:null,
@@ -477,51 +525,11 @@ window.HLMProcessStatus={
     if(needsLive && !this._timer) this._timer=window.setInterval(()=>this.refresh(),15000);
   }
 };
-window.HLMVersion={
-  _key:'hlm-version-cache',
-  _ttl:10*60*1000,
-  _apply(release){
-    if(!release) return;
-    const dot=document.getElementById('versionUpdateDot');
-    if(dot){
-      dot.classList.toggle('d-none',!release.has_update);
-      if(release.has_update) dot.title=`发现新版本 ${release.remote_version}`;
-    }
-    if(release.has_update){
-      const key=`hlm-update-notified:${release.remote_version}`;
-      try{
-        if(!sessionStorage.getItem(key)){
-          sessionStorage.setItem(key,'1');
-          window.HLMNotice && window.HLMNotice(`发现新版本 ${release.local_version} → ${release.remote_version}，可在“安全与版本”查看`,'warning');
-        }
-      }catch(_){}
-    }
-  },
-  refresh(){
-    try{
-      const cached=JSON.parse(sessionStorage.getItem(this._key)||'null');
-      if(cached && cached.release && (Date.now()-cached.at) < this._ttl){
-        this._apply(cached.release);
-        return;
-      }
-    }catch(_){}
-    fetch('/api/version',{headers:{'X-Requested-With':'XMLHttpRequest'}})
-      .then((res)=>res.ok?res.json():null)
-      .then((data)=>{
-        const release=data&&data.release;
-        if(!release) return;
-        this._apply(release);
-        try{ sessionStorage.setItem(this._key, JSON.stringify({at:Date.now(), release})); }catch(_){}
-      })
-      .catch(()=>{});
-  }
-};
 window.addEventListener('DOMContentLoaded',()=>{
   window.HLMTheme.apply(window.HLMTheme.current());
   const toggle=document.getElementById('themeToggle');
   if(toggle) toggle.addEventListener('click',()=>window.HLMTheme.toggle());
-  window.HLMAjax.bind();window.HLMAjax.bindFilters();if(window.HLMHelpToggleBind) window.HLMHelpToggleBind();if(window.HLMCopyBind) window.HLMCopyBind();
-  window.HLMVersion.refresh();
+  window.HLMAjax.bind();window.HLMAjax.bindFilters();if(window.HLMSyncAria) window.HLMSyncAria();if(window.HLMEnhanceSwitches) window.HLMEnhanceSwitches();if(window.HLMHelpToggleBind) window.HLMHelpToggleBind();if(window.HLMCopyBind) window.HLMCopyBind();
   window.HLMProcessStatus.start();
 });
 window.HLMInitTooltips=function(){

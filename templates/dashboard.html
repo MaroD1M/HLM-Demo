@@ -36,6 +36,11 @@
   <div class="col-12">
     <details class="section-card kpi-more">
       <summary class="section-title">更多指标 <span class="section-muted small">成功率 / 平均耗时 / 失败类型</span></summary>
+      <div class="trend-strip" aria-label="最近执行趋势">
+        {% for e in recent_executions %}
+        <span class="trend-bar {{ 'is-success' if e.status=='success' else ('is-danger' if e.status=='failed' else 'is-running') }}" title="{{ e.job_name }} · {{ e.status }}" aria-hidden="true"></span>
+        {% endfor %}
+      </div>
       <div class="row g-3 mt-2">
         <div class="col-md-4"><div class="card p-3 kpi-card"><div class="kpi-title">最近20次成功率</div><div class="kpi-value">{{ success_rate_20 }}%</div><div class="kpi-sub">成功 {{ success_20 }} / 失败 {{ fail_20 }}</div></div></div>
         <div class="col-md-4"><div class="card p-3 kpi-card"><div class="kpi-title">最近20次平均耗时</div><div class="kpi-value">{{ avg_duration_ms_20 }}ms</div><div class="kpi-sub">95%任务耗时不超过 {{ p95_duration_ms_20 }}ms</div></div></div>
@@ -65,7 +70,7 @@
 <div class="section-card mb-3">
   <div class="section-title mb-2">后台任务<i class="fa-solid fa-circle-info hint-icon" data-bs-toggle="tooltip" title="进行中的任务会优先显示；成功/失败历史默认折叠，可展开查看或清理，不会影响运行中的任务。"></i></div>
   <div id="jobsPanel" hx-get="/partials/jobs" hx-trigger="load, every 10s [document.visibilityState==='visible']" hx-swap="innerHTML">
-    <div class="section-muted">加载中…</div>
+    <div class="skeleton-list" aria-hidden="true"><div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div></div>
   </div>
 </div>
 <div class="row g-3">

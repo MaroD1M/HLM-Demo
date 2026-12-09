@@ -16,7 +16,7 @@
 
 </div>
 
-> 当前版本：`v0.5.5`（2026-12-08）
+> 当前版本：`v0.5.6`（2026-12-09）
 
 详细文档：
 
@@ -42,23 +42,26 @@
 ---
 
 
-## 🆕 最近更新说明（v0.5.5）
+## 🆕 最近更新说明（v0.5.6）
 
-### 性能与加载
-- 配置与认证状态按请求缓存，减少 SQLite 查询次数（如 `/api/version` 11→2 次）。
-- 静态资源启用长缓存（默认 1 天）+ `?v=版本` 失效，并开启 gzip 压缩。
-- 诊断页不再在打开时阻塞探测 GitHub，改为“检测连通性”按需触发。
-- 前端版本检查缓存 10 分钟；仪表盘合并统计查询；SQLite 增加 cache/mmap 参数。
+### 结构与交互
+- 导航整合为 6 个入口（概览/媒体库/下载与通知/计划任务/运行与诊断/设置）+ Hub 子 Tab。
+- 任务新建/编辑改为两步向导：只需填目录，名称与目标自动建议。
+- 设置页 Tab 分区，布尔项统一为开关；计划任务卡片化并支持批量操作。
+- 计划任务 Cron 可视化：每天/每周/每小时/每 N 小时/每 N 分钟/自定义，实时中文预览。
+- 日志/诊断移动端卡片化；统一空态、焦点恢复、aria-current、骨架屏、趋势条。
+- 设计 Token 与状态胶囊统一视觉；暗色侧边栏与开关适配。
 
-### 匹配与 Bug 修复
-- 新增“同目录 + 精确大小”兜底：文件名被改乱时仍可关联正确种子。
-- 修复设置页快照回滚/删除的嵌套表单问题。
-- 修复映射危险操作回车缺少确认、批量操作未勾选也显示。
-- 修复映射筛选后 Worker 徽标不更新、新增定时任务编辑弹窗未初始化。
-- 修复暗色模式部分徽标/文字对比度；htmx 确认统一为应用内弹窗。
+### 功能精简（本地部署）
+- 移除 IP 白名单、Webhook、2FA、API 访问令牌、Prometheus 指标、OpenAPI。
+- GitHub 版本检查默认关闭，保留“安全与版本”中的手动检查。
+- 启动时自动清理已移除功能的废弃配置行。
 
-### 说明
-- 数据库 schema 仍为 v17，无需迁移；新增依赖 `Flask-Compress==1.26`。
+### 数据与兼容
+- 数据库 schema 仍为 v17，无需迁移；旧列/表保留但相关功能停用。
+- 旧路由/书签、任务字段、Cron 配置保持兼容；无法识别的 Cron 自动落到“自定义”。
+- 新增 `Flask-Compress`（可选导入，缺失不影响启动）。
+- 静态资源按版本缓存；本地开发可设 `HLM_STATIC_MAX_AGE_SECONDS=0`。
 
 ---
 
@@ -81,7 +84,7 @@
 - 🪵 日志与诊断：方便定位配置与运行问题
 - 🩺 诊断支持包：可导出脱敏后的运行诊断信息（Support Bundle）
 - 💾 备份恢复增强：备份校验、恢复前预检、恢复前自动留底
-- 🔌 API 与 Webhook：提供基础 JSON 接口与可选事件推送
+- 🔌 API：提供基础 JSON 接口
 
 ---
 
@@ -89,7 +92,7 @@
 
 - **不新增 Docker 环境变量作为新功能配置入口**。  
   新增运行时能力统一通过“页面配置 + 数据库配置”生效。
-- `RBAC / 只读模式 / IP 白名单 / 2FA / 关键操作口令 / Webhook` 均为**可选功能**，默认关闭，不强制配置。
+- `只读模式 / 关键操作口令` 为可选功能，默认关闭，不强制配置。
 - Compose 里的环境变量建议保持“启动基础项”（如 `SECRET_KEY`、登录凭据、时区）即可。
 - v0.5.1 起已彻底移除应用内开发模式；旧版 `instance/dev_runtime.env` 和 `data/devsrc` 可删除。
 
@@ -140,15 +143,13 @@
 ## 🔐 可选安全策略（默认关闭）
 
 - 只读模式：限制高风险写操作入口。
-- IP 白名单：支持单 IP 与 CIDR。
-- 2FA：数据库管理员账号支持 TOTP 动态验证码，可在“安全与版本 -> 管理员安全”中启用。
 - RBAC：当前为单管理员模型，未提供多角色权限。
 - Cross-seed 保护：删除种子前检测同内容的其他种子，命中后转待确认。
 - 回收站：可选将对侧文件移入回收目录，避免直接永久删除。
 - 通知：支持 Telegram 和 Apprise（Discord/Gotify/Slack/邮件等，取决于 Apprise URL）。
 - 关键操作口令：用于恢复、批量高风险操作等二次确认。
 
-这些策略均可单独启用/关闭，不影响未启用场景的基础使用流程。
+这些策略均可单独启用/关闭，不影响未启用场景的基础使用流程。GitHub 版本检查默认关闭，可在“安全与版本”手动检查。
 
 ---
 
@@ -159,17 +160,14 @@
 - `GET /api/health`：健康检查
 - `GET /api/tasks/status`：任务开关状态
 - `GET /api/runtime/summary`：运行摘要（配置状态、近期日志、运行任务）
-- `POST /api/webhooks/test`：Webhook 测试（需先在设置页启用并配置 URL）
 - `GET /diagnostics/backfill-metrics`：自动关联指标
 - `GET /diagnostics/support-bundle?format=zip|json`：导出诊断支持包（脱敏）
-- `GET /api/v1/openapi.json`：OpenAPI 概览
-- `GET /api/v1/metrics`：Prometheus 文本指标
 - `POST /api/v1/jobs`：创建后台任务
 - `GET /api/v1/jobs` / `GET /api/v1/jobs/{id}` / `GET /api/v1/jobs/status?ids=1,2`：查询后台任务
 - `GET /api/runtime/processes`：查询内嵌 Worker/Scheduler 状态
 - `POST /api/v1/jobs/{id}/stop`：请求停止后台任务
 
-> 设置 `api_access_token` 后，除 `/api/health` 外的所有 `/api/*` 请求都需要携带请求头 `X-API-Token`。
+> API 与页面共用登录态；本地无认证模式下可直接访问。
 
 ---
 
@@ -262,7 +260,7 @@ v0.5.1 起彻底移除应用内开发模式：不再自动拉取 Git 仓库、�
 - 环境变量同时设置 `APP_USERNAME` / `APP_PASSWORD`：使用环境变量账号登录
 - 未设置环境变量账号：首次访问会要求创建数据库管理员账号
 - 明确需要无认证模式时：设置 `HLM_ALLOW_NO_AUTH=true`；**不建议在局域网/公网直接暴露无认证实例**
-- 数据库管理员可在页面修改密码并启用 TOTP 2FA；环境变量账号需修改 Compose 后重启容器
+- 数据库管理员可在页面修改密码；环境变量账号需修改 Compose 后重启容器
 - 数据库管理员密码只保存哈希
 - 未配置 `SECRET_KEY` 时，系统会自动生成并持久化到 `instance/secret_key`
 - 部署在 HTTPS 反向代理后时建议设置 `SESSION_COOKIE_SECURE=true`
@@ -338,7 +336,6 @@ core/
     process_supervisor.py
     diagnostics_service.py
     security_service.py
-    webhook_service.py
 templates/
 static/
 scripts/

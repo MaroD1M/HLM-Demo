@@ -34,11 +34,5 @@ def pytest_runtest_setup(item):
     with app.app_context():
         # Keep optional security controls off by default so tests are isolated.
         set_config('security_read_only_enabled', 'false')
-        set_config('security_ip_allowlist_enabled', 'false')
-        set_config('security_ip_allowlist', '')
-        set_config('api_access_token', '')
-        set_config('webhook_enabled', 'false')
-        set_config('webhook_url', '')
-        set_config('webhook_secret', '')
         set_config('critical_action_passphrase', '')
         set_config('github_version_check_enabled', 'false')

@@ -1,6 +1,6 @@
 # HLM-Demo 技术交接文档
 
-版本：`v0.5.5`
+版本：`v0.5.6`
 数据库 schema：`v17`  
 文档更新时间：2026-11-02  
 适用对象：后续维护者、部署者、测试者、代码接手人
@@ -87,9 +87,9 @@ qBittorrent 下载完成
 | 下载器 | qBittorrent，分类过滤 | 已完成 qB；多客户端未完成 |
 | 通知 | Telegram、Apprise | 已完成 |
 | 定时任务 | cron + 内嵌/独立 scheduler | 已完成 |
-| API | JobQueue、指标、OpenAPI、Webhook | 已完成基础 |
+| API | JobQueue | 已完成基础 |
 | 诊断 | 数据库/日志/备份/可写性/支持包 | 已完成 |
-| 安全 | 初始化令牌、管理员、2FA、CSRF、Token、路径限制 | 已完成基础 |
+| 安全 | 初始化令牌、管理员、CSRF、路径限制 | 已完成基础 |
 | UI | 服务端渲染、htmx、暗色主题、响应式 | 已完成基础 |
 | 多用户/RBAC | 角色权限 | 未完成，当前单管理员 |
 
@@ -135,13 +135,12 @@ SQLite
 |---|---|
 | Docker Compose 单镜像多角色 | 已完成 |
 | 首次初始化令牌 | 已完成 |
-| 管理员改密 / 2FA | 已完成 |
+| 管理员改密 | 已完成 |
 | 备份 manifest / 恢复校验 | 已完成 |
 | 恢复前留底 | 已完成 |
 | 内嵌 scheduler（可选独立） | 已完成 |
 | worker 心跳 | 已完成 |
 | 回收站 | 已完成 |
-| Prometheus 指标 | 已完成 |
 | Sentry 可选 | 已完成 |
 | JSON 日志 / 请求 ID | 已完成 |
 | 非 root / PUID/PGID | 未完成 |
@@ -167,7 +166,16 @@ SQLite
 
 ## 5. 当前已完成内容
 
-### 5.0 v0.5.5 已发布（最新）
+### 5.0 v0.5.6 已发布（最新）
+
+- GitHub Release：`v0.5.6`
+- 镜像：`ghcr.io/marod1m/hlm-demo:v0.5.6` / `:latest`
+- 平台：`linux/amd64`、`linux/arm64`
+- 数据库 schema 仍为 v17，本次无需迁移。
+- 重点：导航/设置 Tab/任务向导/计划可视化/移动端卡片化；移除 IP 白名单、Webhook、2FA、API Token、Prometheus、OpenAPI；版本检查默认关闭。
+- 兼容：旧路由/任务/Cron 保持可用；废弃配置行自动清理；旧列/表保留。
+
+### 5.0.1 v0.5.5 已发布
 
 - GitHub Release：`v0.5.5`
 - 镜像：`ghcr.io/marod1m/hlm-demo:v0.5.5` / `:latest`
@@ -176,7 +184,7 @@ SQLite
 - 重点：请求级配置缓存、静态资源长缓存 + gzip、诊断页去除阻塞外网探测、同目录+大小匹配兜底、若干 UI/表单 Bug 修复。
 - 新增依赖：`Flask-Compress==1.26`。
 
-### 5.0.1 v0.5.4 已发布
+### 5.0.2 v0.5.4 已发布
 
 - GitHub Release：`v0.5.4`
 - 镜像：
@@ -215,11 +223,9 @@ SQLite
 - 初始化令牌写入 `instance/setup_token.txt`。
 - 管理员密码哈希存储。
 - 管理员页面改密。
-- TOTP 2FA。
-- 2FA 密钥加密。
 - 环境变量账号兼容。
 - 无认证模式需显式 `HLM_ALLOW_NO_AUTH=true`。
-- CSRF、API Token、安全响应头、no-store。
+- CSRF、安全响应头、no-store。
 
 ### 5.3 删除安全
 
@@ -262,8 +268,6 @@ SQLite
 - Telegram。
 - Apprise。
 - Sentry 可选。
-- Prometheus 文本指标。
-- OpenAPI 概览。
 - 请求 ID。
 - JSON 日志。
 - 支持包脱敏。
@@ -346,7 +350,6 @@ SQLite
 
 未完成：
 
-- 2FA recovery codes。
 - 登录限流持久化。
 - CSRF token 轮换。
 - HSTS / Secure Cookie 启动检查。
@@ -386,10 +389,10 @@ SQLite
 
 ### 阶段 1：稳定性与实测
 
-目标：验证 v0.5.5 真实环境。
+目标：验证 v0.5.6 真实环境。
 
 1. 首次初始化。
-2. 2FA。
+2. 安全设置。
 3. qB 连接。
 4. 分类过滤。
 5. dry-run。
@@ -453,7 +456,7 @@ wsgi.py                       gunicorn 入口
 core/models.py                SQLAlchemy 模型
 core/deps.py                  路由依赖对象
 core/routes/web.py            页面路由
-core/routes/api.py            JSON API / JobQueue / metrics / OpenAPI
+core/routes/api.py            JSON API / JobQueue
 core/services/hardlink_service.py
 core/services/delete_service.py
 core/services/backfill_service.py
@@ -465,7 +468,6 @@ core/services/config_service.py
 core/services/security_service.py
 core/services/operation_guard_service.py
 core/services/process_supervisor.py
-core/services/webhook_service.py
 core/services/audit_service.py
 templates/                    Jinja 页面与局部面板
 static/css/                   设计令牌、布局、页面、暗色主题
@@ -552,7 +554,6 @@ GitHub Actions 会构建多架构镜像。
 | SQLite 锁 | 写入阻塞 | WAL、短事务 | 队列/DB 优化 |
 | 凭据泄露 | 安全风险 | Fernet、脱敏、权限 | 密钥轮换 |
 | 首次暴露 | 被抢占管理员 | 初始化令牌 | 一次性 token |
-| 2FA 丢失 | 无法登录 | 管理员密码 | recovery codes |
 | 备份恢复 | 状态不一致 | 暂停调度、校验、重启提示 | 维护模式 |
 | 大库扫描 | 超时/内存 | 分批/上限 | 后台队列/流式 |
 | 覆盖率低 | 回归风险 | 109 测试 | 75%+ |

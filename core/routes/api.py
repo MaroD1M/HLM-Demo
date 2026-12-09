@@ -1,9 +1,7 @@
-"""JSON API, background job API, metrics, and OpenAPI endpoints."""
+"""JSON API and background job endpoints."""
 
 from datetime import datetime, UTC
-from flask import Blueprint, Response, jsonify, request
-
-from core.services.webhook_service import dispatch_webhook
+from flask import Blueprint, jsonify, request
 
 api_bp = Blueprint('api_bp', __name__)
 
@@ -89,45 +87,6 @@ def init_api_routes(HardlinkTask, DeleteMonitorTask, AppConfig=None, OperationLo
                 for row in rows
             ],
         })
-
-    @api_bp.get('/api/v1/metrics')
-    def api_metrics():
-        lines = []
-        hardlink_count = HardlinkTask.query.count() if HardlinkTask else 0
-        delete_count = DeleteMonitorTask.query.count() if DeleteMonitorTask else 0
-        lines.append(f'hlm_tasks_total{{type="hardlink"}} {hardlink_count}')
-        lines.append(f'hlm_tasks_total{{type="delete_monitor"}} {delete_count}')
-        if JobQueue and db is not None:
-            for status, count in db.session.query(JobQueue.status, db.func.count(JobQueue.id)).group_by(JobQueue.status).all():
-                lines.append(f'hlm_job_queue{{status="{status or "unknown"}"}} {count}')
-        if OperationLog is not None:
-            lines.append(f'hlm_operations_total {OperationLog.query.count()}')
-        running = get_running_executions_snapshot() if get_running_executions_snapshot else []
-        lines.append(f'hlm_running_jobs {len(running)}')
-        if started_at is not None:
-            lines.append(f'hlm_uptime_seconds {max(0, int((datetime.now(UTC) - started_at).total_seconds()))}')
-        return Response('\n'.join(lines) + '\n', mimetype='text/plain; version=0.0.4')
-
-    @api_bp.get('/api/v1/openapi.json')
-    def api_openapi():
-        spec = {
-            'openapi': '3.0.3',
-            'info': {'title': 'HLM API', 'version': '1.0.0'},
-            'paths': {
-                '/api/health': {'get': {'summary': 'Health check'}},
-                '/api/tasks/status': {'get': {'summary': 'Task enable status'}},
-                '/api/runtime/summary': {'get': {'summary': 'Runtime summary'}},
-                '/api/v1/jobs': {
-                    'get': {'summary': 'List jobs'},
-                    'post': {'summary': 'Queue a job', 'requestBody': {'content': {'application/json': {'schema': {'type': 'object', 'properties': {'type': {'type': 'string', 'enum': ['hardlink', 'delete', 'backfill', 'backup']}, 'target_id': {'type': 'integer'}}}}}}},
-                },
-                '/api/v1/jobs/{job_id}': {'get': {'summary': 'Get job status', 'parameters': [{'name': 'job_id', 'in': 'path', 'required': True, 'schema': {'type': 'integer'}}]}},
-                '/api/v1/jobs/{job_id}/stop': {'post': {'summary': 'Request job stop', 'parameters': [{'name': 'job_id', 'in': 'path', 'required': True, 'schema': {'type': 'integer'}}]}},
-                '/api/v1/metrics': {'get': {'summary': 'Prometheus metrics'}},
-            },
-            'components': {'securitySchemes': {'ApiToken': {'type': 'apiKey', 'in': 'header', 'name': 'X-API-Token'}}},
-        }
-        return jsonify(spec)
 
     @api_bp.get('/api/version')
     def api_version():
@@ -231,19 +190,9 @@ def init_api_routes(HardlinkTask, DeleteMonitorTask, AppConfig=None, OperationLo
             'release': release,
             'settings': {
                 'read_only': settings.get('security_read_only_enabled', 'false'),
-                'ip_allowlist': settings.get('security_ip_allowlist_enabled', 'false'),
-                'webhook_enabled': settings.get('webhook_enabled', 'false'),
             },
             'running_jobs': len(running),
             'recent_logs': [{'id': r.id, 'type': r.operation_type, 'ok': r.success, 'message': r.message} for r in recent_logs],
         })
-
-    @api_bp.post('/api/webhooks/test')
-    def api_webhook_test():
-        if not get_config:
-            return jsonify({'ok': False, 'message': 'config unavailable'}), 503
-        payload = request.get_json(silent=True) or {}
-        ok, detail = dispatch_webhook('api_webhook_test', payload, get_config, logger=logger)
-        return jsonify({'ok': ok, 'message': detail}), (200 if ok else 400)
 
     return api_bp

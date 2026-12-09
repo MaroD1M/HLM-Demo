@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_cron_schedule.html" import cron_schedule with context %}
 {% block title %}定时任务 - Hardlink Manager{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -18,16 +19,6 @@
   {% include "_cron_jobs_panel.html" %}
 </div>
 
-
-<div class="section-card mb-3">
-  <div class="section-title mb-2">常用计划表达式示例（24小时制）</div>
-  <ul class="mb-0">
-    <li><code>0 3 * * *</code>：每天 03:00 执行</li>
-    <li><code>30 3 * * *</code>：每天 03:30 执行</li>
-    <li><code>*/10 * * * *</code>：每 10 分钟执行一次</li>
-    <li><code>0 */6 * * *</code>：每 6 小时整点执行（00:00 / 06:00 / 12:00 / 18:00）</li>
-  </ul>
-</div>
 
 <div class="modal fade" id="addCronModal" tabindex="-1">
   <div class="modal-dialog modal-lg">
@@ -67,11 +58,9 @@
             <div class="section-title mb-2">执行计划</div>
             <div class="row g-3">
               <div class="col-12">
-                <label class="form-label">计划表达式（Cron）<i class="fa-solid fa-circle-info hint-icon" data-bs-toggle="tooltip" title="格式是 分 时 日 月 周；建议避开下载高峰时段。"></i></label>
-                <input class="form-control cron-input" name="custom_cron" placeholder="*/10 * * * *" required data-preview-target="cronPreviewAdd">
-                <div class="form-text">格式：分 时 日 月 周（24小时制）</div>
+                <label class="form-label">执行时间</label>
+                {{ cron_schedule('add', '0 3 * * *', '每天 03:00 执行（24小时制）') }}
               </div>
-              <div class="col-12 alert alert-secondary py-2" id="cronPreviewAdd">请输入计划表达式查看解释</div>
               <div class="col-12">
                 <label class="form-label">说明</label>
                 <textarea class="form-control" name="description"></textarea>
@@ -127,6 +116,13 @@ function explainCron(expr){
     return '格式错误：请使用 5 段（分 时 日 月 周）';
   }
   const [minute,hour,day,month,dow]=parts;
+  if(day==='*' && month==='*' && /^[0-6]$/.test(dow) && /^\d+$/.test(minute) && /^\d+$/.test(hour)){
+    const mm=Number(minute), hh=Number(hour);
+    if(mm>=0 && mm<=59 && hh>=0 && hh<=23){
+      const names=['周日','周一','周二','周三','周四','周五','周六'];
+      return `每周${names[Number(dow)]} ${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')} 执行`;
+    }
+  }
   if(day==='*' && month==='*' && dow==='*'){
     if(/^\d+$/.test(minute) && /^\d+$/.test(hour)){
       const mm=Number(minute), hh=Number(hour);
@@ -150,6 +146,86 @@ function explainCron(expr){
   }
   return '自定义计划表达式（可参考下方示例）';
 }
+
+window.initCronBuilder = function(root){
+  (root || document).querySelectorAll('[data-cron-builder]').forEach(function(builder){
+    if(builder.dataset.bound !== '1'){
+      builder.dataset.bound='1';
+      builder.querySelectorAll('[data-role]').forEach(function(el){
+        el.addEventListener('change', function(){ window.updateCronBuilder(builder); });
+        if(el.tagName === 'INPUT') el.addEventListener('input', function(){ window.updateCronBuilder(builder); });
+      });
+    }
+    window.parseCronBuilder(builder);
+    window.updateCronBuilder(builder);
+  });
+};
+
+window.parseCronBuilder = function(builder){
+  const preset=builder.querySelector('[data-role="preset"]');
+  const timeEl=builder.querySelector('[data-role="time"]');
+  const weekdayEl=builder.querySelector('[data-role="weekday"]');
+  const hoursEl=builder.querySelector('[data-role="hours"]');
+  const minutesEl=builder.querySelector('[data-role="minutes"]');
+  const minuteEl=builder.querySelector('[data-role="minute"]');
+  const customEl=builder.querySelector('[data-role="custom"]');
+  const expr=(builder.querySelector('[data-role="expression"]').value || '').trim();
+  const parts=expr.split(/\s+/);
+  let value='custom';
+  const pad=function(n){ return String(n).padStart(2,'0'); };
+  if(parts.length===5){
+    const m=parts[0], h=parts[1], dom=parts[2], mon=parts[3], dow=parts[4];
+    if(/^\d+$/.test(m) && /^\d+$/.test(h) && dom==='*' && mon==='*' && dow==='*'){
+      value='daily'; timeEl.value=pad(h)+':'+pad(m);
+    } else if(/^\d+$/.test(m) && /^\d+$/.test(h) && dom==='*' && mon==='*' && /^[0-6]$/.test(dow)){
+      value='weekly'; timeEl.value=pad(h)+':'+pad(m); weekdayEl.value=dow;
+    } else if(/^\d+$/.test(m) && h==='*' && dom==='*' && mon==='*' && dow==='*'){
+      value='hourly'; minuteEl.value=String(Number(m));
+    } else if(/^\d+$/.test(m) && h.indexOf('*/')===0 && dom==='*' && mon==='*' && dow==='*'){
+      value='every_hours'; minuteEl.value=String(Number(m)); hoursEl.value=String(Number(h.slice(2))||1);
+    } else if(m.indexOf('*/')===0 && h==='*' && dom==='*' && mon==='*' && dow==='*'){
+      value='every_minutes'; minutesEl.value=String(Number(m.slice(2))||1);
+    } else {
+      value='custom'; customEl.value=expr;
+    }
+  } else {
+    value='custom'; customEl.value=expr;
+  }
+  preset.value=value;
+};
+
+window.updateCronBuilder = function(builder){
+  const get=function(role){ return builder.querySelector('[data-role="'+role+'"]'); };
+  const preset=get('preset').value;
+  const timeVal=get('time').value || '03:00';
+  const timeParts=timeVal.split(':');
+  const hh=Number(timeParts[0]||0), mm=Number(timeParts[1]||0);
+  const weekday=get('weekday').value || '1';
+  const hours=Math.max(1, Number(get('hours').value||1));
+  const minutes=Math.max(1, Number(get('minutes').value||1));
+  const minute=Math.max(0, Number(get('minute').value||0));
+  const custom=(get('custom').value||'').trim();
+  const pad=function(n){ return String(n).padStart(2,'0'); };
+  let expr='';
+  if(preset==='daily') expr=pad(mm)+' '+pad(hh)+' * * *';
+  else if(preset==='weekly') expr=pad(mm)+' '+pad(hh)+' * * '+weekday;
+  else if(preset==='hourly') expr=pad(minute)+' * * * *';
+  else if(preset==='every_hours') expr=pad(minute)+' */'+hours+' * * *';
+  else if(preset==='every_minutes') expr='*/'+minutes+' * * * *';
+  else expr=custom;
+
+  get('expression').value=expr;
+  const fields={ time:['daily','weekly'], weekday:['weekly'], hours:['every_hours'], minutes:['every_minutes'], minute:['hourly','every_hours'], custom:['custom'] };
+  Object.keys(fields).forEach(function(name){
+    const field=builder.querySelector('[data-field="'+name+'"]');
+    if(field) field.classList.toggle('d-none', fields[name].indexOf(preset)===-1);
+  });
+  const preview=builder.querySelector('[data-role="preview"]');
+  if(preview){
+    if(!expr) preview.textContent='请选择执行时间';
+    else preview.textContent=(typeof window.explainCron==='function') ? window.explainCron(expr) : expr;
+  }
+};
 
 function bindCronPreview(){
   document.querySelectorAll('.cron-input').forEach((el)=>{
@@ -181,11 +257,13 @@ function initCronAddModal(){
       }
       updateTargetField();
       bindCronPreview();
+      if(window.initCronBuilder) window.initCronBuilder(document.getElementById('addCronModal'));
     });
   }
 
   updateTargetField();
   bindCronPreview();
+  if(window.initCronBuilder) window.initCronBuilder(document.getElementById('addCronModal'));
 }
 
 window.addEventListener('DOMContentLoaded', initCronAddModal);

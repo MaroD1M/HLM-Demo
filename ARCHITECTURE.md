@@ -1,4 +1,4 @@
-# HLM-Demo 架构说明（v0.5.5）
+# HLM-Demo 架构说明（v0.5.6）
 
 ## 1. 总体结构
 
@@ -30,8 +30,8 @@ scheduler.py
 - `app.py`：应用装配、认证、安全中间件、qB 客户端、扫描业务、启动流程。
 - `core/models.py`：SQLAlchemy 模型。
 - `core/routes/web.py`：页面与表单。
-- `core/routes/api.py`：JSON API、JobQueue API、指标、OpenAPI。
-- `core/services/`：硬链接、删除、回填、执行、备份、迁移、诊断、配置、安全、Webhook。
+- `core/routes/api.py`：JSON API、JobQueue API。
+- `core/services/`：硬链接、删除、回填、执行、备份、迁移、诊断、配置、安全。
 - `worker.py`：后台任务执行进程（默认由 web 进程监管启动）。
 - `scheduler.py`：cron 调度进程（默认由 web 进程监管启动）。
 - `core/services/process_supervisor.py`：单容器内嵌 worker/scheduler 子进程监管、状态和控制。
@@ -61,7 +61,7 @@ scheduler.py
 | `DeletePendingAction` | 待人工确认删种 |
 | `RecycleItem` | 回收站文件与恢复元数据 |
 | `JobQueue` | 后台任务、优先级、重试、租约 |
-| `AdminUser` | 数据库管理员、密码哈希、TOTP |
+| `AdminUser` | 数据库管理员、密码哈希 |
 | `AppConfig` | 运行时配置 |
 | `AppConfigSnapshot` | 配置快照 |
 | `CronJob` | 定时任务 |
@@ -128,11 +128,8 @@ scheduler.py
 ## 5. 安全模型
 
 - 初始化令牌 + 管理员密码哈希。
-- TOTP 2FA。
 - Session Cookie HttpOnly / SameSite / 可选 Secure。
 - CSRF。
-- 可选 API Token。
-- 可选 IP 白名单。
 - 可选只读模式。
 - 路径白名单和系统目录拒绝。
 - 凭据 Fernet 加密。

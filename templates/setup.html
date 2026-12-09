@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <script>(function(){try{var t=localStorage.getItem("hlm-theme");if(t){document.documentElement.dataset.theme=t;}}catch(e){}})();</script>
+  <script>(function(){try{var q=new URLSearchParams(location.search).get("theme");var t=(q==="dark"||q==="light")?q:localStorage.getItem("hlm-theme");if(t){document.documentElement.dataset.theme=t;if(q)localStorage.setItem("hlm-theme",t);}}catch(e){}})();</script>
   <title>首次初始化 - Hardlink Manager</title>
   <link href="/static/vendor/bootstrap/bootstrap.min.css?v={{ app_version }}" rel="stylesheet">
   <link href="/static/vendor/fontawesome/css/all.min.css?v={{ app_version }}" rel="stylesheet">

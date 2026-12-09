@@ -5,13 +5,10 @@ qBittorrent integration, hardlink/delete scans, startup migrations, and the
 compatibility application factory used by gunicorn and tests.
 """
 import os
-import base64
-import hashlib
 import hmac
 import json
 import secrets
 import shutil
-import struct
 import uuid
 import logging
 import sys
@@ -32,7 +29,10 @@ except ImportError:
 import requests
 from sqlalchemy import event
 from flask import Flask, g, request, session, abort, redirect, url_for, render_template, flash, jsonify, has_request_context
-from flask_compress import Compress
+try:
+    from flask_compress import Compress
+except Exception:  # optional dependency; keep old installs bootable
+    Compress = None
 from werkzeug.security import check_password_hash, generate_password_hash
 from core.services.backfill_service import scan_backfill_rows
 from core.services.search_utils import escape_like
@@ -49,7 +49,7 @@ from core.services.backup_service import run_sqlite_backup
 from core.services.execution_service import ExecutionManager
 from core.services.migration_service import MigrationService
 from core.services.process_supervisor import ProcessSupervisor
-from core.services.security_service import is_ip_allowed, is_read_only_forbidden_endpoint
+from core.services.security_service import is_read_only_forbidden_endpoint
 from core.extensions import db, scheduler
 from core.models import HardlinkTask, DeleteMonitorTask, Downloader, Notifier, HardlinkCache, FileLinkMap, OperationLog, JobExecutionLog, DeletePendingAction, AppConfig, AppConfigSnapshot, CronJob, AdminUser, JobQueue, RecycleItem
 
@@ -184,11 +184,19 @@ DEFAULT_SECRET_KEY = 'default-secret-key-for-dev-only'
 WEAK_SECRET_KEYS = {DEFAULT_SECRET_KEY, 'replace-with-a-strong-random-string'}
 SENSITIVE_CONFIG_KEYS = frozenset({
     'critical_action_passphrase',
+})
+UNDECRYPTABLE_SECRET = '__HLM_UNDECRYPTABLE_' + secrets.token_urlsafe(32)
+OBSOLETE_CONFIG_KEYS = frozenset({
+    'security_ip_allowlist_enabled',
+    'security_ip_allowlist',
+    'security_2fa_enabled',
     'security_2fa_secret',
+    'security_role_model_enabled',
+    'webhook_enabled',
+    'webhook_url',
     'webhook_secret',
     'api_access_token',
 })
-UNDECRYPTABLE_SECRET = '__HLM_UNDECRYPTABLE_' + secrets.token_urlsafe(32)
 LEGACY_DEV_CONFIG_KEYS = frozenset({
     'dev_mode',
     'dev_auto_pull',
@@ -247,12 +255,13 @@ app.config['SESSION_COOKIE_SECURE'] = str(os.environ.get('SESSION_COOKIE_SECURE'
 app.config['TRUST_PROXY_HEADERS'] = str(os.environ.get('TRUST_PROXY_HEADERS', 'false')).lower() == 'true'
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = timedelta(seconds=_env_int('HLM_STATIC_MAX_AGE_SECONDS', 86400, 0))
-app.config['COMPRESS_MIN_SIZE'] = 800
-# gzip is implemented for streaming responses; enable it for static assets too.
-app.config['COMPRESS_ALGORITHM_STREAMING'] = ['gzip'] + [
-    alg for alg in (app.config.get('COMPRESS_ALGORITHM_STREAMING') or []) if alg != 'gzip'
-]
-Compress(app)
+if Compress is not None:
+    app.config['COMPRESS_MIN_SIZE'] = 800
+    # gzip is implemented for streaming responses; enable it for static assets too.
+    app.config['COMPRESS_ALGORITHM_STREAMING'] = ['gzip'] + [
+        alg for alg in (app.config.get('COMPRESS_ALGORITHM_STREAMING') or []) if alg != 'gzip'
+    ]
+    Compress(app)
 app.config['ALLOW_NO_AUTH'] = str(os.environ.get('HLM_ALLOW_NO_AUTH', 'false')).lower() == 'true'
 app.config['WORKER_MODE'] = str(os.environ.get('HLM_WORKER', 'false')).lower() == 'true'
 app.config['DISABLE_SCHEDULER'] = str(os.environ.get('HLM_DISABLE_SCHEDULER', 'false')).lower() == 'true'
@@ -534,27 +543,6 @@ def _is_logged_in():
     return bool(session.get('logged_in'))
 
 
-def _generate_totp_secret():
-    return base64.b32encode(secrets.token_bytes(20)).decode('ascii').rstrip('=')
-
-
-def _totp_code(secret, counter):
-    padding = '=' * ((8 - len(secret) % 8) % 8)
-    key = base64.b32decode((secret + padding).upper())
-    digest = hmac.new(key, struct.pack('>Q', int(counter)), hashlib.sha1).digest()
-    offset = digest[-1] & 0x0F
-    value = struct.unpack('>I', digest[offset:offset + 4])[0] & 0x7FFFFFFF
-    return f'{value % 1000000:06d}'
-
-
-def _verify_totp(secret, code):
-    text = str(code or '').strip()
-    if not secret or not text.isdigit() or len(text) != 6:
-        return False
-    counter = int(datetime.now(UTC).timestamp()) // 30
-    return any(hmac.compare_digest(_totp_code(secret, counter + delta), text) for delta in (-1, 0, 1))
-
-
 def _verify_credentials(username, password):
     env_user = (app.config.get('APP_USERNAME') or '').strip()
     env_pass = app.config.get('APP_PASSWORD') or ''
@@ -643,6 +631,24 @@ def ensure_csrf_token():
     return token
 
 
+HUB_TABS = (
+    ('媒体库', (('任务', '/hardlink'), ('映射与缓存', '/mapping'), ('回收站', '/recycle'))),
+    ('下载与通知', (('下载器', '/downloader'), ('通知器', '/notifier'), ('疑似误删', '/delete-monitor'))),
+    ('运行与诊断', (('日志与执行', '/logs'), ('系统诊断', '/diagnostics'))),
+    ('设置', (('系统设置', '/settings'), ('安全与版本', '/settings/devops'))),
+)
+
+
+def _hub_tabs_for_path(path):
+    best = None
+    for name, tabs in HUB_TABS:
+        for _label, href in tabs:
+            if path == href or path.startswith(href.rstrip('/') + '/'):
+                if best is None or len(href) > len(best['active']):
+                    best = {'name': name, 'tabs': tabs, 'active': href}
+    return best
+
+
 def _critical_passphrase_configured():
     try:
         return bool((get_config('critical_action_passphrase', '') or '').strip())
@@ -659,6 +665,7 @@ def inject_csrf_token():
         'is_logged_in': _is_logged_in(),
         'app_version': app.config.get('APP_VERSION', 'dev'),
         'settings_passphrase_required': _critical_passphrase_configured(),
+        'hub_tabs': _hub_tabs_for_path(request.path),
     }
 
 
@@ -726,28 +733,6 @@ def security_guard():
             return response, 401
         return redirect(url_for('login_page', next=next_path))
 
-    if is_api_request:
-        required_token = str(get_config('api_access_token', '') or '').strip()
-        if required_token:
-            provided_token = (request.headers.get('X-API-Token') or '').strip()
-            if not provided_token or not secrets.compare_digest(provided_token.encode('utf-8'), required_token.encode('utf-8')):
-                return jsonify({'ok': False, 'message': 'invalid api token'}), 401
-
-    # Optional security: IP allowlist (default off).
-    if str(get_config('security_ip_allowlist_enabled', 'false')).lower() == 'true':
-        client_ip = _get_client_ip()
-        allowlist = get_config('security_ip_allowlist', '')
-        if not is_ip_allowed(client_ip, allowlist):
-            log_operation(
-                'security_ip_blocked',
-                'Security',
-                None,
-                request.endpoint or '-',
-                f'ip={client_ip};path={request.path}',
-                False,
-            )
-            abort(403, description='IP not allowed')
-
     # Optional security: read-only mode (default off).
     if str(get_config('security_read_only_enabled', 'false')).lower() == 'true':
         if request.method in {'POST', 'PUT', 'PATCH', 'DELETE'} and is_read_only_forbidden_endpoint(request.endpoint):
@@ -803,15 +788,11 @@ def login_page():
 
         username = (request.form.get('username') or '').strip()
         password = request.form.get('password') or ''
-        otp = (request.form.get('otp') or '').strip()
         remember = request.form.get('remember_me') == 'on'
         next_path = _safe_next_path(request.form.get('next'))
 
         credentials_ok, admin_user = _verify_credentials(username, password)
         failure_message = '用户名或密码错误'
-        if credentials_ok and admin_user and admin_user.totp_enabled and not _verify_totp(admin_user.get_totp_secret(), otp):
-            credentials_ok = False
-            failure_message = '动态验证码错误'
         if credentials_ok:
             session.clear()
             session['logged_in'] = True
@@ -894,56 +875,6 @@ def admin_password_change():
         db.session.commit()
         log_operation('admin_password_changed', 'AdminUser', admin.id, admin.username, '管理员密码已更新')
         flash('管理员密码已更新', 'success')
-    return redirect('/settings/devops')
-
-
-@app.route('/settings/admin/2fa/start', methods=['POST'])
-def admin_2fa_start():
-    if not _is_logged_in():
-        return redirect(url_for('login_page'))
-    admin = _current_admin_user()
-    if not admin:
-        flash('环境变量账号不支持应用内 2FA，请使用管理员数据库账号', 'warning')
-    else:
-        admin.set_totp_secret(_generate_totp_secret())
-        admin.totp_enabled = False
-        db.session.commit()
-        flash('2FA 密钥已生成，请使用验证器应用添加后输入动态码确认', 'success')
-    return redirect('/settings/devops')
-
-
-@app.route('/settings/admin/2fa/confirm', methods=['POST'])
-def admin_2fa_confirm():
-    if not _is_logged_in():
-        return redirect(url_for('login_page'))
-    admin = _current_admin_user()
-    otp = (request.form.get('otp') or '').strip()
-    if not admin or not admin.get_totp_secret():
-        flash('请先生成 2FA 密钥', 'danger')
-    elif not _verify_totp(admin.get_totp_secret(), otp):
-        flash('动态验证码错误', 'danger')
-    else:
-        admin.totp_enabled = True
-        db.session.commit()
-        log_operation('admin_2fa_enabled', 'AdminUser', admin.id, admin.username, '管理员已启用 2FA')
-        flash('2FA 已启用', 'success')
-    return redirect('/settings/devops')
-
-
-@app.route('/settings/admin/2fa/disable', methods=['POST'])
-def admin_2fa_disable():
-    if not _is_logged_in():
-        return redirect(url_for('login_page'))
-    admin = _current_admin_user()
-    password = request.form.get('current_password') or ''
-    if not admin or not check_password_hash(admin.password_hash, password):
-        flash('验证失败，无法关闭 2FA', 'danger')
-    else:
-        admin.totp_enabled = False
-        admin.set_totp_secret(None)
-        db.session.commit()
-        log_operation('admin_2fa_disabled', 'AdminUser', admin.id, admin.username, '管理员已关闭 2FA')
-        flash('2FA 已关闭', 'success')
     return redirect('/settings/devops')
 
 
@@ -2611,11 +2542,6 @@ def migrate_stored_secrets():
             if raw:
                 downloader.encrypted_password = Downloader._encrypt_text(raw)
                 changed += 1
-    for admin in AdminUser.query.all():
-        value = admin.totp_secret or ''
-        if value and not value.startswith(('fernet:', 'enc:')):
-            admin.set_totp_secret(value)
-            changed += 1
     for row in AppConfig.query.filter(AppConfig.key.in_(SENSITIVE_CONFIG_KEYS)).all():
         value = row.value or ''
         if value.startswith('enc:'):
@@ -2684,6 +2610,11 @@ def init_defaults():
         if row.key in LEGACY_DEV_CONFIG_KEYS:
             db.session.delete(row)
             changed = True
+    # Removed features: drop obsolete config rows so the DB stays clean.
+    removed_rows = AppConfig.query.filter(AppConfig.key.in_(OBSOLETE_CONFIG_KEYS)).delete(synchronize_session=False)
+    if removed_rows:
+        changed = True
+        app.logger.info('removed %s obsolete config row(s)', removed_rows)
     # Expand the untouched legacy default extension list to common video formats.
     legacy_ext_row = AppConfig.query.filter_by(key='default_extensions').first()
     if legacy_ext_row and str(legacy_ext_row.value or '').strip() == LEGACY_DEFAULT_EXTENSIONS:

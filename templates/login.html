@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <script>(function(){try{var t=localStorage.getItem("hlm-theme");if(t){document.documentElement.dataset.theme=t;}}catch(e){}})();</script>
+  <script>(function(){try{var q=new URLSearchParams(location.search).get("theme");var t=(q==="dark"||q==="light")?q:localStorage.getItem("hlm-theme");if(t){document.documentElement.dataset.theme=t;if(q)localStorage.setItem("hlm-theme",t);}}catch(e){}})();</script>
   <title>登录 - Hardlink Manager</title>
   <link href="/static/vendor/bootstrap/bootstrap.min.css?v={{ app_version }}" rel="stylesheet">
   <link href="/static/vendor/fontawesome/css/all.min.css?v={{ app_version }}" rel="stylesheet">
@@ -42,11 +42,6 @@
       <div class="mb-3">
         <label class="form-label" for="loginPassword">密码</label>
         <input class="form-control" id="loginPassword" name="password" type="password" autocomplete="current-password" required>
-      </div>
-      <div class="mb-3">
-        <label class="form-label" for="loginOtp">动态验证码（启用 2FA 后填写）</label>
-        <input class="form-control" id="loginOtp" name="otp" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="6 位数字" aria-describedby="loginOtpHelp">
-        <div class="form-text" id="loginOtpHelp">未启用 2FA 时可留空。</div>
       </div>
       <div class="form-check mb-3">
         <input class="form-check-input" type="checkbox" name="remember_me" id="remember_me" checked>

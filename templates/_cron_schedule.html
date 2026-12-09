@@ -1,0 +1,51 @@
+{% macro cron_schedule(prefix, expression='0 3 * * *', preview='') %}
+<div class="cron-builder" data-cron-builder data-prefix="{{ prefix }}">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-4">
+      <label class="form-label">重复</label>
+      <select class="form-select" data-role="preset">
+        <option value="daily">每天</option>
+        <option value="weekly">每周</option>
+        <option value="hourly">每小时</option>
+        <option value="every_hours">每 N 小时</option>
+        <option value="every_minutes">每 N 分钟</option>
+        <option value="custom">自定义</option>
+      </select>
+    </div>
+    <div class="col-md-4" data-field="time">
+      <label class="form-label">时间</label>
+      <input type="time" class="form-control" data-role="time" value="03:00">
+    </div>
+    <div class="col-md-4" data-field="weekday">
+      <label class="form-label">星期</label>
+      <select class="form-select" data-role="weekday">
+        <option value="1">周一</option>
+        <option value="2">周二</option>
+        <option value="3">周三</option>
+        <option value="4">周四</option>
+        <option value="5">周五</option>
+        <option value="6">周六</option>
+        <option value="0">周日</option>
+      </select>
+    </div>
+    <div class="col-md-3" data-field="hours">
+      <label class="form-label">间隔（小时）</label>
+      <input type="number" class="form-control" data-role="hours" min="1" max="23" value="6">
+    </div>
+    <div class="col-md-3" data-field="minutes">
+      <label class="form-label">间隔（分钟）</label>
+      <input type="number" class="form-control" data-role="minutes" min="1" max="59" value="10">
+    </div>
+    <div class="col-md-3" data-field="minute">
+      <label class="form-label">分钟</label>
+      <input type="number" class="form-control" data-role="minute" min="0" max="59" value="0">
+    </div>
+    <div class="col-md-6" data-field="custom">
+      <label class="form-label">表达式</label>
+      <input class="form-control" data-role="custom" placeholder="分 时 日 月 周">
+    </div>
+  </div>
+  <input type="hidden" name="custom_cron" value="{{ expression }}" data-role="expression">
+  <div class="form-text mt-1" data-role="preview">{{ preview }}</div>
+</div>
+{% endmacro %}

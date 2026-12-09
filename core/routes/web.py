@@ -22,7 +22,6 @@ from core.services.config_service import (
     validate_setting_value,
 )
 from core.services.operation_guard_service import build_operation_preview, run_preflight_checks
-from core.services.webhook_service import dispatch_webhook
 from core.services.pagination import parse_page_params, paginate_query
 from core.services.search_utils import contains_pattern
 
@@ -694,6 +693,9 @@ def init_web_routes(ctx: RouteDeps):
         name = (request.form.get('name') or '').strip()
         source_dir = str(Path(request.form.get('source_dir', '')))
         dest_dir = str(Path(request.form.get('dest_dir', '')))
+        if not name:
+            candidate = (Path(source_dir).name or Path(dest_dir).name or '硬链接任务').strip()
+            name = candidate[:100]
         extensions = request.form.get('extensions', '').strip() or get_config('default_extensions', DEFAULT_EXTENSIONS)
         exclude_dirs = request.form.get('exclude_dirs', '').strip() or get_config('default_exclude_dirs', DEFAULT_EXCLUDE_DIRS)
         exclude_extensions = (request.form.get('exclude_extensions', '') or '').strip()
@@ -771,6 +773,9 @@ def init_web_routes(ctx: RouteDeps):
         name = (request.form.get('name') or '').strip()
         source_dir = str(Path(request.form.get('source_dir', '')))
         dest_dir = str(Path(request.form.get('dest_dir', '')))
+        if not name:
+            candidate = (Path(source_dir).name or Path(dest_dir).name or '硬链接任务').strip()
+            name = candidate[:100]
         extensions = request.form.get('extensions', '').strip() or get_config('default_extensions', DEFAULT_EXTENSIONS)
         exclude_dirs = request.form.get('exclude_dirs', '').strip() or get_config('default_exclude_dirs', DEFAULT_EXCLUDE_DIRS)
         exclude_extensions = request.form.get('exclude_extensions', '')
@@ -1854,7 +1859,7 @@ def init_web_routes(ctx: RouteDeps):
         for key in get_editable_setting_keys():
             if key not in settings:
                 settings[key] = get_default_setting_value(key)
-        for secret_key in ('critical_action_passphrase', 'security_2fa_secret', 'webhook_secret', 'api_access_token'):
+        for secret_key in ('critical_action_passphrase',):
             settings[secret_key + '_masked'] = '******' if (settings.get(secret_key) or '').strip() else ''
             settings[secret_key] = ''
         release = get_release_info(allow_network=False)
@@ -1872,7 +1877,7 @@ def init_web_routes(ctx: RouteDeps):
         settings, release, snapshots, admin_user = _settings_page_payload()
         return render_template('settings_devops.html', settings=settings, release=release, snapshots=snapshots, admin_user=admin_user)
 
-    secret_keep_keys = {'critical_action_passphrase', 'security_2fa_secret', 'webhook_secret', 'api_access_token'}
+    secret_keep_keys = {'critical_action_passphrase'}
 
     def _save_settings_from_form(form, allowed_keys=None, save_scope=''):
         changed = False
@@ -1904,8 +1909,6 @@ def init_web_routes(ctx: RouteDeps):
             changed_keys.append(key)
         if changed:
             db.session.commit()
-            if save_scope == 'update':
-                dispatch_webhook('settings_changed', {'scope': save_scope or 'all', 'changed_keys': changed_keys}, get_config, logger=current_app.logger)
         return True, '', changed_keys
 
     @web_bp.route('/settings/save', methods=['POST'])
@@ -1970,7 +1973,7 @@ def init_web_routes(ctx: RouteDeps):
     @web_bp.route('/settings/export', methods=['GET'])
     def settings_export():
         settings_data = {c.key: c.value for c in AppConfig.query.all()}
-        for k in ('critical_action_passphrase', 'security_2fa_secret', 'webhook_secret', 'api_access_token'):
+        for k in ('critical_action_passphrase',):
             if settings_data.get(k):
                 settings_data[k] = '***'
         for k, value in list(settings_data.items()):

@@ -369,21 +369,14 @@ def test_replaced_source_file_relinks_and_clears_stale_torrent_mapping(tmp_path)
         app_module.db.session.commit()
 
 
-def test_sensitive_config_is_encrypted_at_rest_and_api_get_requires_token():
-    client = app_module.app.test_client()
+def test_sensitive_config_is_encrypted_at_rest():
     with app_module.app.app_context():
-        app_module.set_config('api_access_token', 'api-secret-token')
-        row = app_module.AppConfig.query.filter_by(key='api_access_token').first()
+        app_module.set_config('critical_action_passphrase', 'secret-passphrase-123')
+        row = app_module.AppConfig.query.filter_by(key='critical_action_passphrase').first()
         assert row.value.startswith('fernet:')
-        assert 'api-secret-token' not in row.value
-        assert app_module.get_config('api_access_token') == 'api-secret-token'
-    try:
-        assert client.get('/api/tasks/status').status_code == 401
-        ok = client.get('/api/tasks/status', headers={'X-API-Token': 'api-secret-token'})
-        assert ok.status_code == 200
-    finally:
-        with app_module.app.app_context():
-            app_module.set_config('api_access_token', '')
+        assert 'secret-passphrase-123' not in row.value
+        assert app_module.get_config('critical_action_passphrase') == 'secret-passphrase-123'
+        app_module.set_config('critical_action_passphrase', '')
 
 
 def test_startup_repair_removes_mappings_outside_task_roots(tmp_path):
@@ -577,47 +570,6 @@ def test_initial_setup_creates_database_admin():
         app_module.app.config['ALLOW_NO_AUTH'] = old_allow
 
 
-def test_database_admin_login_requires_valid_totp():
-    client = app_module.app.test_client()
-    old_allow = app_module.app.config.get('ALLOW_NO_AUTH')
-    app_module.app.config['ALLOW_NO_AUTH'] = False
-    with app_module.app.app_context():
-        app_module.AdminUser.query.delete()
-        secret = app_module._generate_totp_secret()
-        admin = app_module.AdminUser(
-            username='totp-admin',
-            password_hash=app_module.generate_password_hash('totp-password-123'),
-            totp_secret=secret,
-            totp_enabled=True,
-        )
-        app_module.db.session.add(admin)
-        app_module.db.session.commit()
-    try:
-        client.get('/login')
-        with client.session_transaction() as sess:
-            token = sess.get('_csrf_token')
-        bad = client.post('/login', data={
-            'csrf_token': token,
-            'username': 'totp-admin',
-            'password': 'totp-password-123',
-            'otp': '000000',
-        })
-        assert bad.status_code == 401
-        code = app_module._totp_code(secret, int(app_module.datetime.now(app_module.UTC).timestamp()) // 30)
-        good = client.post('/login', data={
-            'csrf_token': token,
-            'username': 'totp-admin',
-            'password': 'totp-password-123',
-            'otp': code,
-        }, follow_redirects=False)
-        assert good.status_code == 302
-    finally:
-        with app_module.app.app_context():
-            app_module.AdminUser.query.delete()
-            app_module.db.session.commit()
-        app_module.app.config['ALLOW_NO_AUTH'] = old_allow
-
-
 def test_cross_seed_detection_by_content_path(monkeypatch):
     downloader = SimpleNamespace(id=1, enabled=True, type='qbittorrent', category='')
     torrents = [
@@ -684,24 +636,10 @@ def test_job_queue_api_create_status_and_stop():
             app_module.db.session.commit()
 
 
-def test_metrics_openapi_and_jobs_partial_endpoints():
+def test_jobs_partial_endpoint():
     client = app_module.app.test_client()
-    with app_module.app.app_context():
-        app_module.JobQueue.query.delete()
-        app_module.db.session.commit()
-    try:
-        metrics = client.get('/api/v1/metrics')
-        assert metrics.status_code == 200
-        assert b'hlm_tasks_total' in metrics.data
-        spec = client.get('/api/v1/openapi.json')
-        assert spec.status_code == 200
-        assert '/api/v1/jobs' in spec.get_json()['paths']
-        partial = client.get('/partials/jobs')
-        assert partial.status_code == 200
-    finally:
-        with app_module.app.app_context():
-            app_module.JobQueue.query.delete()
-            app_module.db.session.commit()
+    partial = client.get('/partials/jobs')
+    assert partial.status_code == 200
 
 
 def test_worker_processes_backup_job(tmp_path):

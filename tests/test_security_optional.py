@@ -24,26 +24,8 @@ def test_optional_security_defaults_do_not_block_dashboard():
     with app.app_context():
         from app import set_config
         set_config('security_read_only_enabled', 'false')
-        set_config('security_ip_allowlist_enabled', 'false')
     resp = client.get('/')
     assert resp.status_code == 200
-
-
-def test_ip_allowlist_blocks_when_enabled():
-    client = _client()
-    with app.app_context():
-        from app import set_config
-        set_config('security_ip_allowlist_enabled', 'true')
-        set_config('security_ip_allowlist', '10.10.10.10')
-
-    try:
-        resp = client.get('/settings', headers={'X-Forwarded-For': '127.0.0.1'})
-        assert resp.status_code == 403
-    finally:
-        with app.app_context():
-            from app import set_config
-            set_config('security_ip_allowlist_enabled', 'false')
-            set_config('security_ip_allowlist', '')
 
 
 def test_read_only_blocks_mutating_routes_when_enabled():

@@ -26,23 +26,12 @@ def test_api_runtime_summary_get():
     with app.app_context():
         from app import set_config
         set_config('security_read_only_enabled', 'true')
-        set_config('security_ip_allowlist_enabled', 'false')
-        set_config('webhook_enabled', 'true')
     resp = client.get('/api/runtime/summary')
     assert resp.status_code == 200
     data = resp.get_json()
     assert data['ok'] is True
     assert 'release' in data
     assert data['settings']['read_only'] == 'true'
-    assert data['settings']['webhook_enabled'] == 'true'
-
-
-def test_api_webhook_test_is_disabled_by_default():
-    client = _client()
-    resp = client.post('/api/webhooks/test', json={'hello': 'world'})
-    assert resp.status_code == 400
-    data = resp.get_json()
-    assert data['ok'] is False
 
 
 def test_api_runtime_summary_requires_auth_when_login_enabled():
@@ -59,45 +48,6 @@ def test_api_runtime_summary_requires_auth_when_login_enabled():
     finally:
         app.config['APP_USERNAME'] = old_user
         app.config['APP_PASSWORD'] = old_pass
-
-
-def test_api_webhook_test_enabled_handles_failure_response():
-    client = _client()
-    with app.app_context():
-        from app import set_config
-        set_config('webhook_enabled', 'true')
-        set_config('webhook_url', 'http://127.0.0.1:9/hook')
-        set_config('webhook_secret', 'abc')
-    try:
-        resp = client.post('/api/webhooks/test', json={'probe': 1})
-        assert resp.status_code == 400
-        data = resp.get_json()
-        assert data['ok'] is False
-    finally:
-        with app.app_context():
-            from app import set_config
-            set_config('webhook_enabled', 'false')
-            set_config('webhook_url', '')
-            set_config('webhook_secret', '')
-
-
-def test_api_webhook_test_requires_api_token_when_configured():
-    client = _client()
-    with app.app_context():
-        from app import set_config
-        set_config('webhook_enabled', 'false')
-        set_config('api_access_token', 'abc-token')
-    try:
-        r1 = client.post('/api/webhooks/test', json={'probe': 1})
-        assert r1.status_code == 401
-        r2 = client.post('/api/webhooks/test', json={'probe': 1}, headers={'X-API-Token': 'bad'})
-        assert r2.status_code == 401
-        r3 = client.post('/api/webhooks/test', json={'probe': 1}, headers={'X-API-Token': 'abc-token'})
-        assert r3.status_code in (200, 400)
-    finally:
-        with app.app_context():
-            from app import set_config
-            set_config('api_access_token', '')
 
 
 def test_api_tasks_status_get():
@@ -369,9 +319,6 @@ def test_settings_export_includes_meta_and_settings_wrapper():
     with app.app_context():
         from app import set_config
         set_config('critical_action_passphrase', 'secret')
-        set_config('security_2fa_secret', '2fa')
-        set_config('webhook_secret', 'wh-secret')
-        set_config('api_access_token', 'api-token')
     resp = client.get('/settings/export')
     assert resp.status_code == 200
     payload = __import__('json').loads(resp.get_data(as_text=True))
@@ -379,9 +326,6 @@ def test_settings_export_includes_meta_and_settings_wrapper():
     assert 'settings' in payload
     assert isinstance(payload['settings'], dict)
     assert payload['settings'].get('critical_action_passphrase') == '***'
-    assert payload['settings'].get('security_2fa_secret') == '***'
-    assert payload['settings'].get('webhook_secret') == '***'
-    assert payload['settings'].get('api_access_token') == '***'
 
 
 def test_settings_snapshot_save_and_list_render():
@@ -549,11 +493,23 @@ def test_cron_page_contains_help_toggle():
 
 def test_cron_page_contains_next_run_and_last_exec_columns():
     client = _client()
-    resp = client.get('/cron')
-    assert resp.status_code == 200
-    text = resp.get_data(as_text=True)
-    assert '下次执行' in text
-    assert '最近执行' in text
+    with app.app_context():
+        from app import CronJob, db
+        job = CronJob(name='smoke-cron', task_type='clean_logs', cron_expression='0 3 * * *', description='smoke', enabled=True)
+        db.session.add(job)
+        db.session.commit()
+        job_id = job.id
+    try:
+        resp = client.get('/cron')
+        assert resp.status_code == 200
+        text = resp.get_data(as_text=True)
+        assert '下次：' in text
+        assert '上次：' in text
+    finally:
+        with app.app_context():
+            from app import CronJob, db
+            CronJob.query.filter_by(id=job_id).delete(synchronize_session=False)
+            db.session.commit()
 
 def test_settings_devops_page_has_no_inapp_restart_controls():
     client = _client()
@@ -562,63 +518,29 @@ def test_settings_devops_page_has_no_inapp_restart_controls():
     text = resp.get_data(as_text=True)
     assert '保存并重启应用' not in text
     assert '最近应用状态' not in text
-    assert '安全与访问控制' in text
-    assert '启用只读模式' in text
-    assert '启用 IP 白名单' in text
+    assert '访问控制' in text
+    assert '只读模式' in text
 
 
 def test_settings_devops_save_optional_security_controls():
     client = _client()
     with app.app_context():
-        from app import set_config, get_config
+        from app import set_config
         set_config('security_read_only_enabled', 'false')
-        set_config('security_ip_allowlist_enabled', 'false')
-        set_config('security_ip_allowlist', '')
-        set_config('security_role_model_enabled', 'false')
-        set_config('security_2fa_enabled', 'false')
-        set_config('security_2fa_secret', '')
 
     token = _get_csrf_token(client, '/settings/devops')
     resp = client.post('/settings/save', data={
         'csrf_token': token,
         'save_scope': 'update',
         'security_read_only_enabled': 'true',
-        'security_ip_allowlist_enabled': 'true',
-        'security_ip_allowlist': '127.0.0.1,10.0.0.0/24',
-        'security_role_model_enabled': 'true',
-        'security_2fa_enabled': 'true',
-        'security_2fa_secret': 'test-secret',
     })
     assert resp.status_code in (200, 302)
 
     with app.app_context():
         from app import get_config
         assert get_config('security_read_only_enabled') == 'true'
-        assert get_config('security_ip_allowlist_enabled') == 'true'
-        assert get_config('security_ip_allowlist') == '127.0.0.1,10.0.0.0/24'
-        assert get_config('security_role_model_enabled') == 'true'
-        assert get_config('security_2fa_enabled') == 'true'
-        assert get_config('security_2fa_secret') == 'test-secret'
-
-
-def test_settings_devops_save_webhook_controls():
-    client = _client()
-    token = _get_csrf_token(client, '/settings/devops')
-    resp = client.post('/settings/save', data={
-        'csrf_token': token,
-        'save_scope': 'update',
-        'webhook_enabled': 'true',
-        'webhook_url': 'https://example.com/hook',
-        'webhook_secret': 'abc123',
-        'api_access_token': 'api-token',
-    })
-    assert resp.status_code in (200, 302)
-    with app.app_context():
-        from app import get_config
-        assert get_config('webhook_enabled') == 'true'
-        assert get_config('webhook_url') == 'https://example.com/hook'
-        assert get_config('webhook_secret') == 'abc123'
-        assert get_config('api_access_token') == 'api-token'
+        from app import set_config
+        set_config('security_read_only_enabled', 'false')
 
 
 def test_settings_save_update_scope_no_nameerror_regression():
@@ -931,3 +853,32 @@ def test_delete_pending_pagination():
             HardlinkTask.query.filter_by(id=task_id).delete(synchronize_session=False)
             DeleteMonitorTask.query.filter_by(id=monitor_id).delete(synchronize_session=False)
             db.session.commit()
+
+
+def test_hardlink_new_wizard_has_csrf_and_steps():
+    import re
+    client = _client()
+    resp = client.get('/hardlink/new')
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert 'data-wizard-step' in html
+    match = re.search(r'name="csrf_token" value="([^"]+)"', html)
+    assert match and match.group(1)
+
+
+def test_hub_tabs_present_on_library_pages():
+    client = _client()
+    for path in ('/hardlink', '/mapping', '/downloader', '/logs', '/settings'):
+        resp = client.get(path)
+        assert resp.status_code == 200
+        assert 'hub-tabs' in resp.get_data(as_text=True)
+
+
+def test_cron_page_has_visual_schedule_builder():
+    client = _client()
+    resp = client.get('/cron')
+    assert resp.status_code == 200
+    text = resp.get_data(as_text=True)
+    assert 'data-cron-builder' in text
+    assert 'data-role="preset"' in text
+    assert '每 N 分钟' in text
