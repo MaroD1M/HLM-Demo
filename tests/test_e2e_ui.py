@@ -143,11 +143,11 @@ def test_cron_visual_builder_and_selection_no_shift(live_server, page):
     expect(page.locator('#addCronModal')).to_be_hidden()
 
     first = page.locator('.cron-item').first
-    before = first.bounding_box()
+    before = first.evaluate('el => el.getBoundingClientRect().top + window.scrollY')
     page.locator('.cron-check').first.check()
     expect(page.locator('#cronBatchBar')).to_be_visible()
-    after = first.bounding_box()
-    assert abs(before['y'] - after['y']) < 1
+    after = first.evaluate('el => el.getBoundingClientRect().top + window.scrollY')
+    assert abs(before - after) < 1
 
 
 def test_cron_edit_uses_single_modal(live_server, page):
