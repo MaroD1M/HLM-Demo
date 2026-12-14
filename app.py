@@ -17,6 +17,7 @@ import re
 from logging.handlers import RotatingFileHandler
 from datetime import datetime, UTC, timedelta
 from threading import Lock, get_ident
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 from zoneinfo import ZoneInfo
@@ -28,6 +29,7 @@ except ImportError:
 
 import requests
 from sqlalchemy import event
+from sqlalchemy.exc import IntegrityError
 from flask import Flask, g, request, session, abort, redirect, url_for, render_template, flash, jsonify, has_request_context
 try:
     from flask_compress import Compress
@@ -37,6 +39,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from core.services.backfill_service import scan_backfill_rows
 from core.services.search_utils import escape_like
 from core.services.name_utils import basename_of, normalize_name, stem_of, path_prefix_related
+from core.services.path_utils import is_within
 from core.constants import DEFAULT_EXTENSIONS, LEGACY_DEFAULT_EXTENSIONS
 from core.routes.api import init_api_routes
 from core.routes.web import init_web_routes
@@ -82,7 +85,7 @@ def add_security_headers(resp):
     resp.headers.setdefault(
         'Content-Security-Policy',
         "default-src 'self'; "
-        "script-src 'self' 'unsafe-inline'; "
+        "script-src 'self'; "
         "style-src 'self' 'unsafe-inline'; "
         "img-src 'self' data:; "
         "font-src 'self' data:; "
@@ -362,7 +365,7 @@ def _is_remote_newer(local_version, remote_version):
 
 def get_release_info(force_refresh=False, allow_network=True):
     local_version = app.config.get('APP_VERSION', 'dev')
-    enabled = str(get_config('github_version_check_enabled', 'true')).lower() == 'true'
+    enabled = str(get_config('github_version_check_enabled', 'false')).lower() == 'true'
     repo = (get_config('github_repo', 'marod1m/HLM-Demo') or 'marod1m/HLM-Demo').strip()
     api_base = (get_config('github_api_base', 'https://api.github.com') or 'https://api.github.com').strip().rstrip('/')
     cached_remote = (get_config('version_check_cached_remote', '') or '').strip()
@@ -457,6 +460,7 @@ AUTH_FAIL_WINDOW_SECONDS = 60
 AUTH_FAIL_MAX_TIMES = 3
 AUTH_BLOCK_SECONDS = 1800
 AUTH_STATE = {}
+AUTH_STATE_FILE = Path(app.instance_path) / 'auth_failures.json'
 AUTH_STATE_MAX_ENTRIES = 5000
 APP_BOOTSTRAPPED = False
 SQLITE_PRAGMAS_INSTALLED = False
@@ -581,46 +585,98 @@ def _get_client_ip():
     return request.remote_addr or 'unknown'
 
 
+@contextmanager
+def _auth_state_transaction():
+    """Read-modify-write auth failure state shared across worker processes."""
+    if fcntl is None:
+        with AUTH_LOCK:
+            yield AUTH_STATE
+        return
+    lock_file = None
+    try:
+        lock_path = Path(str(AUTH_STATE_FILE) + '.lock')
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        lock_file = open(lock_path, 'a+')
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+    except Exception:
+        if lock_file is not None:
+            try:
+                lock_file.close()
+            except Exception:
+                pass
+        with AUTH_LOCK:
+            yield AUTH_STATE
+        return
+    try:
+        data = {}
+        try:
+            if AUTH_STATE_FILE.exists():
+                raw = json.loads(AUTH_STATE_FILE.read_text(encoding='utf-8'))
+                if isinstance(raw, dict):
+                    data = raw
+        except Exception:
+            data = {}
+        yield data
+    finally:
+        try:
+            tmp = Path(str(AUTH_STATE_FILE) + '.tmp')
+            tmp.write_text(json.dumps(data), encoding='utf-8')
+            tmp.replace(AUTH_STATE_FILE)
+            try:
+                AUTH_STATE_FILE.chmod(0o600)
+            except Exception:
+                pass
+        except Exception:
+            pass
+        try:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+        except Exception:
+            pass
+        try:
+            lock_file.close()
+        except Exception:
+            pass
+
+
 def _auth_is_blocked(ip):
-    now = datetime.now(UTC)
-    with AUTH_LOCK:
-        state = AUTH_STATE.get(ip)
+    now_ts = time.time()
+    with _auth_state_transaction() as data:
+        state = data.get(ip)
         if not state:
             return False, 0
-        blocked_until = state.get('blocked_until')
-        if blocked_until and blocked_until > now:
-            return True, int((blocked_until - now).total_seconds())
-        # Unblock and reset stale counters after block expiry.
-        if blocked_until and blocked_until <= now:
-            AUTH_STATE.pop(ip, None)
+        blocked_until = float(state.get('blocked_until') or 0)
+        if blocked_until > now_ts:
+            return True, int(blocked_until - now_ts)
+        if blocked_until:
+            data.pop(ip, None)
     return False, 0
 
 
 def _record_auth_failure(ip):
-    now = datetime.now(UTC)
-    with AUTH_LOCK:
-        state = AUTH_STATE.get(ip, {'fails': [], 'blocked_until': None})
-        window_start = now - timedelta(seconds=AUTH_FAIL_WINDOW_SECONDS)
-        fails = [ts for ts in state.get('fails', []) if ts >= window_start]
-        fails.append(now)
+    now_ts = time.time()
+    with _auth_state_transaction() as data:
+        state = data.get(ip, {'fails': [], 'blocked_until': 0})
+        window_start = now_ts - AUTH_FAIL_WINDOW_SECONDS
+        fails = [float(ts) for ts in state.get('fails', []) if float(ts) >= window_start]
+        fails.append(now_ts)
         state['fails'] = fails
         if len(fails) >= AUTH_FAIL_MAX_TIMES:
-            state['blocked_until'] = now + timedelta(seconds=AUTH_BLOCK_SECONDS)
-        AUTH_STATE[ip] = state
-        if len(AUTH_STATE) > AUTH_STATE_MAX_ENTRIES:
-            stale_cutoff = now - timedelta(seconds=AUTH_FAIL_WINDOW_SECONDS)
-            for key in list(AUTH_STATE.keys()):
-                item = AUTH_STATE.get(key) or {}
-                blocked_until = item.get('blocked_until')
-                recent = [ts for ts in item.get('fails', []) if ts >= stale_cutoff]
+            state['blocked_until'] = now_ts + AUTH_BLOCK_SECONDS
+        data[ip] = state
+        if len(data) > AUTH_STATE_MAX_ENTRIES:
+            stale_cutoff = now_ts - AUTH_FAIL_WINDOW_SECONDS
+            for key in list(data.keys()):
+                item = data.get(key) or {}
+                blocked_until = float(item.get('blocked_until') or 0)
+                recent = [ts for ts in item.get('fails', []) if float(ts) >= stale_cutoff]
                 if not blocked_until and not recent:
-                    AUTH_STATE.pop(key, None)
+                    data.pop(key, None)
         return state.get('blocked_until')
 
 
 def _clear_auth_failure(ip):
-    with AUTH_LOCK:
-        AUTH_STATE.pop(ip, None)
+    with _auth_state_transaction() as data:
+        data.pop(ip, None)
 
 
 def ensure_csrf_token():
@@ -793,7 +849,7 @@ def security_guard():
 
     if app.config.get('ACCESS_LOG_ENABLED', True):
         app.logger.info('request method=%s path=%s endpoint=%s ip=%s rid=%s', request.method, request.path, request.endpoint, request.remote_addr, g.request_id, extra={'request_id': g.request_id})
-    if request.method == 'POST' and not is_api_request:
+    if request.method in {'POST', 'PUT', 'PATCH', 'DELETE'}:
         request_token = request.form.get('csrf_token') or request.headers.get('X-CSRF-Token')
         session_token = session.get('_csrf_token')
         if not session_token or not request_token or request_token != session_token:
@@ -1170,15 +1226,7 @@ def validate_cron_expression(expr):
 
 
 def _is_path_within_root(path_obj: Path, root_obj: Path):
-    try:
-        path_resolved = path_obj.resolve(strict=False)
-        root_resolved = root_obj.resolve(strict=False)
-    except Exception:
-        return False
-    try:
-        return os.path.commonpath([str(path_resolved), str(root_resolved)]) == str(root_resolved)
-    except Exception:
-        return False
+    return is_within(path_obj, root_obj)
 
 
 def recycle_bin_root():
@@ -1507,6 +1555,7 @@ def scan_hardlink_task(task_id, should_stop=None):
     skipped_exclude_dir = 0
     skipped_unstable = 0
     skipped_existing = 0
+    pending_commit = 0
 
     for file_path in source.rglob('*'):
         if should_stop and should_stop():
@@ -1518,16 +1567,16 @@ def scan_hardlink_task(task_id, should_stop=None):
             continue
         scanned += 1
         try:
-            ok, msg = svc_create_hardlink_for_file(
-                task, file_path, HardlinkCache, FileLinkMap, db, safe_unlink,
-                allow_content_sniff=_config_bool('video_content_sniffing_enabled', 'true'),
-            )
+            with db.session.begin_nested():
+                ok, msg = svc_create_hardlink_for_file(
+                    task, file_path, HardlinkCache, FileLinkMap, db, safe_unlink,
+                    allow_content_sniff=_config_bool('video_content_sniffing_enabled', 'true'),
+                )
             if ok:
                 if '已存在' in str(msg or ''):
                     skipped_existing += 1
                 else:
                     created += 1
-                db.session.commit()
             else:
                 text = str(msg or '')
                 if '命中缓存' in text:
@@ -1542,9 +1591,12 @@ def scan_hardlink_task(task_id, should_stop=None):
                     skipped_unstable += 1
                 elif '已存在' in text or '同名文件' in text:
                     skipped_existing += 1
+            pending_commit += 1
+            if pending_commit >= 50:
+                db.session.commit()
+                pending_commit = 0
         except Exception as exc:
             failed += 1
-            db.session.rollback()
             log_operation('hardlink_failed', 'HardlinkTask', task.id, task.name, f'{file_path}: {exc}', False)
 
     db.session.commit()
@@ -2018,10 +2070,10 @@ def scan_delete_task(task_id, should_stop=None):
     if not ok:
         return False, '删除任务执行失败'
     return True, f'删除联动完成：本轮处理 {min(hit_count, task.max_deletes_per_run)}/{hit_count} 条，联动删除种子 {deleted_torrents} 条，待确认 {pending_count} 条'
-def scan_backfill_task(downloader_id=None, limit=500, should_stop=None):
+def scan_backfill_task(downloader_id=None, limit=None, should_stop=None):
     """Backfill torrent hashes for unresolved file mappings."""
-    configured_limit = _clamp_int(get_config('backfill_batch_limit', str(limit)), 50, 3000)
-    limit = _clamp_int(limit or configured_limit, 50, 3000)
+    configured_limit = _clamp_int(get_config('backfill_batch_limit', '500'), 50, 3000)
+    limit = _clamp_int(limit if limit is not None else configured_limit, 50, 3000)
     max_failures = _clamp_int(get_config('backfill_max_failures', '2'), 0, 10)
     max_candidates = _clamp_int(get_config('backfill_max_candidates', '120'), 20, 500)
     file_fetch_workers = _clamp_int(get_config('backfill_file_fetch_workers', '4'), 1, 16)
@@ -2065,8 +2117,6 @@ def scan_backfill_task(downloader_id=None, limit=500, should_stop=None):
         db.session.commit()
 
     return True, f'回填成功 {matched}，冲突 {conflicts}，跳过 {skipped}（耗时 {duration_ms}ms，批次 {limit}，下次批次 {next_limit}）'
-def is_stop_requested(run_key):
-    return EXEC_MGR.is_stop_requested(run_key)
 
 
 def request_stop_by_execution(execution_id):
@@ -2251,7 +2301,17 @@ def enqueue_job(job_type, target_id=None, source='manual', payload=None, job_nam
         max_retries=_clamp_int(max_retries, 0, 10),
     )
     db.session.add(row)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        existing = JobQueue.query.filter(
+            JobQueue.run_key == run_key,
+            JobQueue.status.in_(('queued', 'running')),
+        ).order_by(JobQueue.id.asc()).first()
+        if existing:
+            return existing, False, '同任务已在队列或执行中'
+        raise
     return row, True, '已加入队列'
 
 
@@ -2300,6 +2360,12 @@ def finish_job(row, ok, message):
             prune_finished_jobs()
         except Exception:
             db.session.rollback()
+
+
+def _chunked(values, size=500):
+    values = list(values or [])
+    for index in range(0, len(values), size):
+        yield values[index:index + size]
 
 
 def prune_finished_jobs():
@@ -2431,8 +2497,9 @@ def run_cron_job(job_id):
                     FileLinkMap.deleted_at < cutoff,
                 ).all()]
                 if old_map_ids:
-                    DeletePendingAction.query.filter(DeletePendingAction.file_map_id.in_(old_map_ids)).delete(synchronize_session=False)
-                    FileLinkMap.query.filter(FileLinkMap.id.in_(old_map_ids)).delete(synchronize_session=False)
+                    for chunk in _chunked(old_map_ids):
+                        DeletePendingAction.query.filter(DeletePendingAction.file_map_id.in_(chunk)).delete(synchronize_session=False)
+                        FileLinkMap.query.filter(FileLinkMap.id.in_(chunk)).delete(synchronize_session=False)
                 db.session.commit()
                 recycle_count = clean_recycle_bin()
                 queue_count = prune_finished_jobs()
@@ -2512,11 +2579,8 @@ def start_cron_scheduler():
         scheduler.start()
 
 
-def update_cron_job(job_id):
-    job = db.session.get(CronJob, job_id)
-    if not job:
-        return
-    key = f'cron_{job_id}'
+def _schedule_cron_job(job):
+    key = f'cron_{job.id}'
     if scheduler.get_job(key):
         scheduler.remove_job(key)
     if not job.enabled:
@@ -2529,7 +2593,7 @@ def update_cron_job(job_id):
         run_cron_job,
         'cron',
         id=key,
-        args=[job_id],
+        args=[job.id],
         minute=parts[0],
         hour=parts[1],
         day=parts[2],
@@ -2540,6 +2604,30 @@ def update_cron_job(job_id):
         max_instances=1,
         misfire_grace_time=300,
     )
+
+
+def update_cron_job(job_id):
+    job = db.session.get(CronJob, job_id)
+    if job:
+        _schedule_cron_job(job)
+
+
+def reload_cron_jobs():
+    """Reload all enabled cron jobs (used by the scheduler process to pick up web edits)."""
+    if not scheduler.running:
+        return
+    for job in list(scheduler.get_jobs()):
+        if str(job.id).startswith('cron_'):
+            scheduler.remove_job(job.id)
+    for job in CronJob.query.filter_by(enabled=True).all():
+        _schedule_cron_job(job)
+
+
+def bump_cron_revision():
+    try:
+        set_config('cron_revision', datetime.now(UTC).isoformat())
+    except Exception:
+        pass
 
 
 def _ensure_schema_meta_table():
@@ -2590,7 +2678,11 @@ def migrate_stored_secrets():
     for row in AppConfig.query.filter(AppConfig.key.in_(SENSITIVE_CONFIG_KEYS)).all():
         value = row.value or ''
         if value.startswith('enc:'):
-            raw = Downloader._decrypt_text(value)
+            try:
+                raw = Downloader._decrypt_text(value)
+            except Exception as exc:
+                app.logger.warning('stored secret migration skipped key=%s err=%s', row.key, type(exc).__name__)
+                continue
             if raw:
                 row.value = Downloader._encrypt_text(raw)
                 changed += 1

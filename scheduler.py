@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 os.environ.setdefault('HLM_SCHEDULER_ONLY', 'true')
 os.environ.setdefault('HLM_EMBEDDED_SUPERVISOR', 'false')
 
-from app import app, init_app, scheduler, set_config
+from app import app, get_config, init_app, reload_cron_jobs, scheduler, set_config
 
 _stop = False
 
@@ -44,6 +44,7 @@ def main():
     except Exception:
         parent_pid = None
     heartbeat_tick = 0
+    last_cron_revision = None
     while not _stop:
         if parent_pid is not None and os.getppid() != parent_pid:
             app.logger.info('parent process changed; scheduler child exits')
@@ -54,6 +55,16 @@ def main():
                     set_config('scheduler_last_seen_at', datetime.now(UTC).isoformat())
                 except Exception:
                     pass
+                try:
+                    revision = str(get_config('cron_revision', '') or '')
+                    if last_cron_revision is None:
+                        last_cron_revision = revision
+                    elif revision != last_cron_revision:
+                        last_cron_revision = revision
+                        reload_cron_jobs()
+                        app.logger.info('cron jobs reloaded after web change')
+                except Exception as exc:
+                    app.logger.warning('cron reload check failed: %s', exc)
         heartbeat_tick += 1
         time.sleep(2)
     try:

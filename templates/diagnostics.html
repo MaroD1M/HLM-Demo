@@ -110,9 +110,9 @@
               <td data-label="校验">{% if b.ok %}<span class="status-pill is-success">通过</span>{% else %}<span class="status-pill is-danger">异常</span>{% endif %}</td>
               <td class="col-actions">
                 <a class="btn btn-sm btn-outline-secondary" href="/diagnostics/backup/restore-preview/{{ b.name }}">预览</a>
-                <form class="d-inline js-ajax-form" action="/diagnostics/backup/restore/{{ b.name }}" method="POST" data-confirm="确认恢复该备份？当前数据库将被覆盖。">
+                <form class="d-inline-flex align-items-center gap-2 js-ajax-form" action="/diagnostics/backup/restore/{{ b.name }}" method="POST" data-confirm="确认恢复该备份？当前数据库将被覆盖。">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                  <input type="hidden" name="critical_passphrase" value="">
+                  {% if settings_passphrase_required %}<input class="form-control form-control-sm" style="width:150px" type="password" name="critical_passphrase" placeholder="关键口令" aria-label="关键操作口令">{% else %}<input type="hidden" name="critical_passphrase" value="">{% endif %}
                   <button class="btn btn-sm btn-outline-warning">恢复</button>
                 </form>
               </td>

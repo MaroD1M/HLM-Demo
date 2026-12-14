@@ -7,31 +7,6 @@
     <span class="status-pill is-info">运行任务 {{ running_count }}</span>
   </div>
 </div>
-<style>
-  .kpi-card { min-height: 132px; }
-  .kpi-title { font-size: .92rem; color: var(--muted); }
-  .kpi-value { font-size: 1.65rem; line-height: 1.1; margin-bottom: .25rem; }
-  .kpi-sub { font-size: .82rem; color: var(--muted); }
-  .fail-top-list a { text-decoration: none; }
-  .fail-top-list .row-item { padding: .2rem 0; border-bottom: 1px dashed var(--line); }
-  .fail-top-list .row-item:last-child { border-bottom: 0; }
-  .exec-dist { margin-top: .75rem; }
-  .exec-dist-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; margin-bottom: .4rem; }
-  .exec-dist-title { font-size: .9rem; font-weight: 600; }
-  .exec-dist-total { font-size: .78rem; color: var(--muted); }
-  .exec-dist-bar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line); }
-  .exec-dist-seg { flex-basis: 0; flex-shrink: 1; min-width: 3px; }
-  .exec-dist-seg.is-success { background: var(--success); }
-  .exec-dist-seg.is-danger { background: var(--danger); }
-  .exec-dist-seg.is-running { background: var(--info); }
-  .exec-dist-empty { display: flex; align-items: center; justify-content: center; width: 100%; font-size: .72rem; color: var(--muted); }
-  .exec-dist-legend { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .4rem; font-size: .8rem; color: var(--muted); }
-  .exec-dist-key { display: inline-flex; align-items: center; gap: .3rem; }
-  .exec-dist-dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; }
-  .exec-dist-dot.is-success { background: var(--success); }
-  .exec-dist-dot.is-danger { background: var(--danger); }
-  .exec-dist-dot.is-running { background: var(--info); }
-</style>
 {% if total_tasks == 0 %}
 <div class="section-card mb-3">
   <div class="section-title mb-2">首次使用向导</div>
@@ -45,10 +20,10 @@
 </div>
 {% endif %}
 <div class="row g-3 mb-3">
-  <div class="col-md-3"><div class="card p-3 kpi-card"><div class="kpi-title">任务总数</div><div class="kpi-value">{{ total_tasks }}</div></div></div>
-  <div class="col-md-3"><div class="card p-3 kpi-card"><div class="kpi-title">成功执行</div><div class="kpi-value text-success">{{ success_runs }}</div></div></div>
-  <div class="col-md-3"><div class="card p-3 kpi-card"><div class="kpi-title">失败执行</div><div class="kpi-value text-danger">{{ failed_runs }}</div></div></div>
-  <div class="col-md-3"><div class="card p-3 kpi-card"><div class="kpi-title">定时任务</div><div class="kpi-value">{{ cron_jobs|length }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="card p-3 kpi-card"><div class="kpi-title">任务总数（累计）</div><div class="kpi-value">{{ total_tasks }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="card p-3 kpi-card"><div class="kpi-title">成功执行（累计）</div><div class="kpi-value text-success">{{ success_runs }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="card p-3 kpi-card"><div class="kpi-title">失败执行（累计）</div><div class="kpi-value text-danger">{{ failed_runs }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="card p-3 kpi-card"><div class="kpi-title">定时计划</div><div class="kpi-value">{{ cron_count }}</div></div></div>
   <div class="col-12">
     <details class="section-card kpi-more">
       <summary class="section-title">更多指标 <span class="section-muted small">成功率 / 平均耗时 / 失败类型</span></summary>
@@ -110,7 +85,7 @@
       </div>
     </details>
   </div>
-  <div class="col-12"><div class="card p-3 border-{{ 'warning' if pending_is_warn else 'success' }}"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><div><div class="muted">待判定来源健康</div><div class="h5 mb-0">{{ pending_count }} / 阈值 {{ pending_warn_threshold }} {% if pending_is_warn %}<span class="badge text-bg-warning">超出阈值</span>{% else %}<span class="badge text-bg-success">正常</span>{% endif %}</div><div class="small text-muted">最近事件：{% if latest_pending_event %}{{ fmt_dt(latest_pending_event.created_at) }}{% else %}暂无{% endif %}</div></div><div class="d-flex gap-2 flex-wrap"><a class="btn btn-sm btn-outline-primary" href="/mapping?source_type=pending">查看待判定映射</a><a class="btn btn-sm btn-outline-warning" href="/logs?op=delete_pending_source">查看待判定事件日志</a><a class="btn btn-sm btn-outline-secondary" href="/diagnostics">系统诊断</a></div></div></div></div>
+  <div class="col-12"><div class="card p-3 border-{{ 'warning' if pending_is_warn else 'success' }}"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><div><div class="muted">待判定来源健康</div><div class="h5 mb-0">{{ pending_count }} / 阈值 {{ pending_warn_threshold }} {% if pending_is_warn %}<span class="status-pill is-warning">超出阈值</span>{% else %}<span class="status-pill is-success">正常</span>{% endif %}</div><div class="small text-muted">最近事件：{% if latest_pending_event %}{{ fmt_dt(latest_pending_event.created_at) }}{% else %}暂无{% endif %}</div></div><div class="d-flex gap-2 flex-wrap"><a class="btn btn-sm btn-outline-primary" href="/mapping?source_type=pending">查看待判定映射</a><a class="btn btn-sm btn-outline-warning" href="/logs?op=delete_pending_source">查看待判定事件日志</a><a class="btn btn-sm btn-outline-secondary" href="/diagnostics">系统诊断</a></div></div></div></div>
 </div>
 <div class="section-card mb-3">
   <div class="section-title mb-2">后台任务<i class="fa-solid fa-circle-info hint-icon" data-bs-toggle="tooltip" title="进行中的任务会优先显示；成功/失败历史默认折叠，可展开查看或清理，不会影响运行中的任务。"></i></div>

@@ -4,14 +4,11 @@ from datetime import datetime, UTC
 from pathlib import Path
 import os
 
+from core.services.path_utils import is_within
+
 
 def _within(path_text, root_text):
-    try:
-        p = str(Path(path_text).resolve(strict=False))
-        r = str(Path(root_text).resolve(strict=False))
-        return os.path.commonpath([p, r]) == r
-    except Exception:
-        return False
+    return is_within(path_text, root_text)
 
 
 def _as_aware_utc(dt_obj):

@@ -8,9 +8,9 @@ body {
   color: var(--ink);
   min-height: 100vh;
   background:
-    radial-gradient(980px 420px at -8% -10%, #d8f5ef 0%, transparent 60%),
-    radial-gradient(760px 380px at 110% -4%, #d9eefe 0%, transparent 58%),
-    linear-gradient(180deg, #f6fbff 0%, #eef5fb 100%);
+    radial-gradient(980px 420px at -8% -10%, var(--bg-glow-a) 0%, transparent 60%),
+    radial-gradient(760px 380px at 110% -4%, var(--bg-glow-b) 0%, transparent 58%),
+    linear-gradient(180deg, var(--bg-start) 0%, var(--bg-end) 100%);
 }
 
 .shell {
@@ -102,10 +102,13 @@ body {
   width: 34px;
   height: 34px;
   flex: 0 0 34px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   display: grid;
   place-items: center;
   overflow: hidden;
+}
+
+.brand:hover .brand-mark {
   animation: brandPulse 3.2s ease-in-out infinite;
 }
 
@@ -182,34 +185,34 @@ body {
 
 .card {
   border: 1px solid var(--line);
-  border-radius: 18px;
-  box-shadow: 0 10px 28px rgba(8, 30, 52, 0.08);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
   background: var(--panel);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  transition: box-shadow 0.2s ease;
 }
 
 .card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 16px 36px rgba(8, 30, 52, 0.12);
+  transform: none;
+  box-shadow: var(--shadow-1);
 }
 
 .table thead th {
   position: sticky;
   top: 0;
-  background: #eef6ff;
+  background: var(--table-head-bg);
   z-index: 1;
 }
 
 .table tbody tr:nth-child(odd) {
-  background: #fafdff;
+  background: var(--row-stripe);
 }
 
 .badge-soft {
   display: inline-block;
   padding: 0.22rem 0.54rem;
   border-radius: 999px;
-  background: #eaf4ff;
-  color: #184a7a;
+  background: var(--info-soft);
+  color: var(--info);
   font-size: 0.75rem;
 }
 
@@ -221,7 +224,7 @@ body {
   background: linear-gradient(120deg, var(--brand2), var(--brand));
   border: 0;
   color: #ffffff;
-  box-shadow: 0 8px 20px rgba(19, 86, 137, 0.26);
+  box-shadow: var(--shadow-brand);
 }
 
 .btn-brand:hover {
@@ -237,18 +240,18 @@ body {
 
 .section-card {
   border: 1px solid var(--line);
-  border-radius: 14px;
-  background: linear-gradient(180deg, #ffffff, #f9fcff);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
   padding: 14px;
 }
 
 .section-title {
   font-weight: 700;
-  color: #0c4f66;
+  color: var(--text-strong);
 }
 
 .hint-icon {
-  color: #0c4f66;
+  color: var(--text-strong);
   cursor: help;
   margin-left: 4px;
 }

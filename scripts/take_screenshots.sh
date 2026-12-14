@@ -30,7 +30,7 @@ export APP_LOG_DIR="$TMP_DIR/logs"
 "$PYTHON_BIN" - <<'PY'
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from app import app, db, init_app
+from app import app, db, init_app, run_backup_task, set_config
 from core.models import (
     AdminUser, AppConfig, CronJob, DeleteMonitorTask, DeletePendingAction,
     Downloader, FileLinkMap, HardlinkCache, HardlinkTask, JobExecutionLog,
@@ -84,6 +84,8 @@ with app.app_context():
     AppConfig.query.filter_by(key='github_version_check_enabled').update({'value': 'false'})
     AppConfig.query.filter_by(key='proxy_url').update({'value': ''})
     db.session.commit()
+    set_config('backup_dir', str(Path(app.instance_path) / 'backups'))
+    run_backup_task()
 PY
 
 "$GUNICORN_BIN" --workers 1 --threads 2 --bind "127.0.0.1:${PORT}" --error-logfile "$TMP_DIR/gunicorn.log" wsgi:application >"$TMP_DIR/gunicorn.out" 2>&1 &

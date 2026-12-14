@@ -3,6 +3,7 @@
 from datetime import datetime, UTC
 import base64
 import hashlib
+import logging
 import os
 import re
 from pathlib import Path
@@ -15,6 +16,11 @@ from core.extensions import db
 ENCRYPTED_PREFIX = 'fernet:'
 LEGACY_ENCRYPTED_PREFIX = 'enc:'
 _KEY_CANDIDATE_CACHE = None
+logger = logging.getLogger(__name__)
+
+
+def _derive_key(seed):
+    return hashlib.pbkdf2_hmac('sha256', seed.encode('utf-8'), b'hlm-credential-v2', 120_000, dklen=32)
 
 
 def normalize_extension_token(token):
@@ -145,7 +151,10 @@ class Downloader(db.Model):
             text = (value or '').strip()
             if text and text not in seeds:
                 seeds.append(text)
-        _KEY_CANDIDATE_CACHE = [hashlib.sha256(seed.encode('utf-8')).digest() for seed in seeds]
+        # New writes use a KDF-derived key; legacy SHA-256 keys remain decrypt-only candidates.
+        strong = [_derive_key(seed) for seed in seeds]
+        legacy = [hashlib.sha256(seed.encode('utf-8')).digest() for seed in seeds]
+        _KEY_CANDIDATE_CACHE = strong + legacy
         return _KEY_CANDIDATE_CACHE
 
     @classmethod
@@ -202,8 +211,9 @@ class Downloader(db.Model):
             return ''
         try:
             return self._decrypt_text(value)
-        except Exception:
+        except Exception as exc:
             if value.startswith((ENCRYPTED_PREFIX, LEGACY_ENCRYPTED_PREFIX)):
+                logger.warning('credential_decrypt_failed err=%s', type(exc).__name__)
                 return ''
             return value
 
@@ -246,7 +256,7 @@ class HardlinkCache(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     source_path = db.Column(db.String(1000), nullable=False, unique=True)
-    dest_path = db.Column(db.String(1000), nullable=False)
+    dest_path = db.Column(db.String(1000), nullable=False, index=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(UTC))
 
 
@@ -256,7 +266,7 @@ class FileLinkMap(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     task_id = db.Column(db.Integer, db.ForeignKey('hardlink_task.id'), nullable=False)
     source_path = db.Column(db.String(1000), nullable=False, unique=True)
-    dest_path = db.Column(db.String(1000), nullable=False)
+    dest_path = db.Column(db.String(1000), nullable=False, index=True)
     source_inode = db.Column(db.String(64))
     file_size = db.Column(db.BigInteger)
     mtime = db.Column(db.DateTime)

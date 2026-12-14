@@ -483,12 +483,14 @@ def test_scheduler_timezone_matches_app_tz():
     assert sch_tz == app_tz
 
 
-def test_cron_page_contains_help_toggle():
+def test_cron_page_uses_external_scripts():
     client = _client()
     resp = client.get('/cron')
     assert resp.status_code == 200
     text = resp.get_data(as_text=True)
-    assert '页面说明' in text
+    assert '/static/js/app.js' in text
+    assert '/static/js/cron.js' in text
+    assert '<script>' not in text
 
 
 def test_cron_page_contains_next_run_and_last_exec_columns():

@@ -276,7 +276,7 @@ def collect_diagnostics(*, db, current_app, get_config, get_release_info, get_ru
     else:
         checks.append({'name': '数据库文件大小', 'ok': True, 'detail': f'{_human_size(db_size_bytes)} ({db_file})'})
 
-    logs_dir = Path(os.environ.get('APP_LOG_DIR', 'data/logs')).resolve()
+    logs_dir = Path(os.environ.get('APP_LOG_DIR', '/app/data/logs')).resolve()
     logs_size, logs_files = _safe_dir_size(logs_dir)
     if logs_size is None:
         checks.append({'name': '日志目录占用', 'ok': False, 'detail': f'统计失败：{logs_dir}'})
@@ -311,7 +311,7 @@ def collect_diagnostics(*, db, current_app, get_config, get_release_info, get_ru
     else:
         checks.append({'name': '最近备份', 'ok': False, 'detail': '暂无备份文件'})
 
-    version_check_enabled = str(get_config('github_version_check_enabled', 'true') or 'true').strip().lower() == 'true'
+    version_check_enabled = str(get_config('github_version_check_enabled', 'false') or 'false').strip().lower() == 'true'
     github_api_base = (get_config('github_api_base', 'https://api.github.com') or 'https://api.github.com').strip()
     if version_check_enabled and github_api_base and probe_network:
         ok_probe, probe_detail = _probe_url(github_api_base, timeout=3)

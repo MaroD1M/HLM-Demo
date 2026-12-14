@@ -9,16 +9,16 @@ body {
   place-items: center;
   color: var(--ink);
   background:
-    radial-gradient(900px 380px at -8% -10%, #d8f5ef 0%, transparent 60%),
-    radial-gradient(700px 360px at 108% 0%, #d9eefe 0%, transparent 58%),
-    linear-gradient(180deg, #f6fbff 0%, #eef5fb 100%);
+    radial-gradient(900px 380px at -8% -10%, var(--bg-glow-a) 0%, transparent 60%),
+    radial-gradient(700px 360px at 108% 0%, var(--bg-glow-b) 0%, transparent 58%),
+    linear-gradient(180deg, var(--bg-start) 0%, var(--bg-end) 100%);
 }
 
 .card {
   width: min(92vw, 460px);
   border: 1px solid var(--line);
-  border-radius: 20px;
-  box-shadow: 0 16px 42px rgba(8, 30, 52, 0.14);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-2);
   backdrop-filter: blur(2px);
 }
 
@@ -41,7 +41,7 @@ body {
 .auth-logo {
   width: 56px;
   height: 56px;
-  border-radius: 14px;
+  border-radius: var(--radius-md);
   display: inline-block;
-  box-shadow: 0 10px 24px rgba(8, 30, 52, 0.18);
+  box-shadow: var(--shadow-2);
 }

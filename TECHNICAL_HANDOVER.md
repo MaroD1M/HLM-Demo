@@ -1,7 +1,7 @@
 # HLM-Demo 技术交接文档
 
-版本：`v0.5.7`
-数据库 schema：`v17`  
+版本：`v0.5.8`
+数据库 schema：`v18`
 文档更新时间：2026-11-02  
 适用对象：后续维护者、部署者、测试者、代码接手人
 
@@ -109,7 +109,7 @@ Web (gunicorn)
 SQLite
   -> WAL
   -> foreign keys
-  -> schema v17
+  -> schema v18
 ```
 
 当前已实现：
@@ -166,12 +166,21 @@ SQLite
 
 ## 5. 当前已完成内容
 
-### 5.0 v0.5.7 已发布（最新）
+### 5.0 v0.5.8 已发布（最新）
+
+- 镜像：`ghcr.io/marod1m/hlm-demo:v0.5.8` / `:latest`
+- 平台：`linux/amd64`、`linux/arm64`
+- 数据库 schema 升到 v18：新增 `dest_path` 索引与活跃任务 `run_key` 部分唯一索引；启动时自动迁移并先做备份。
+- 重点：视觉令牌收敛与暗色主题简化；全部内联脚本外置并收紧 CSP；移动端导航与操作列优化；Cron 单一编辑 Modal；诊断恢复口令修复。
+- 后端：API 写请求统一 CSRF；设置 scope 校验；入队并发去重；凭据 KDF；跨进程登录锁定；Cron 子进程自动重载；批量提交与查询优化。
+- API 行为变化：`POST /api/v1/jobs` 等写接口需要携带 `X-CSRF-Token`。
+
+### 5.0.0 v0.5.7 已发布
 
 - GitHub Release：`v0.5.7`
 - 镜像：`ghcr.io/marod1m/hlm-demo:v0.5.7` / `:latest`
 - 平台：`linux/amd64`、`linux/arm64`
-- 数据库 schema 仍为 v17，本次无需迁移。
+- 数据库 schema 为 v17。
 - 重点：新品牌 Logo/favicon；状态胶囊/分段控件/设置行开关/浮动选择栏统一；暗色对比度修复；Playwright E2E 与 CI 浏览器测试；设置/映射/日志/回收站移动端卡片化。
 
 ### 5.0.1 v0.5.6 已发布
@@ -397,7 +406,7 @@ SQLite
 
 ### 阶段 1：稳定性与实测
 
-目标：验证 v0.5.7 真实环境。
+目标：验证 v0.5.8 真实环境。
 
 1. 首次初始化。
 2. 安全设置。

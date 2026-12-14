@@ -30,7 +30,7 @@ def test_v17_repairs_downloader_columns_missing_from_v13(tmp_path):
         svc = _service(SimpleNamespace(session=session, text=text))
         svc.ensure_compat_columns()
 
-        assert svc.get_schema_meta_value('db_schema_version') == '17'
+        assert svc.get_schema_meta_value('db_schema_version') == '18'
         columns = {row[1] for row in session.execute(text('PRAGMA table_info(downloader)')).fetchall()}
         assert {'category', 'session_ttl_seconds'} <= columns
         row = session.execute(text('SELECT category, session_ttl_seconds FROM downloader')).one()

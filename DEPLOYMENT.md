@@ -1,4 +1,4 @@
-# HLM-Demo 部署与运维指南（v0.5.7）
+# HLM-Demo 部署与运维指南（v0.5.8）
 
 本文档面向生产/实测部署。v0.5.3 起默认使用单个 `hlm` 容器，worker/scheduler 由应用内嵌监管；`docker-compose.prod.yml` 仍支持分离部署。
 
@@ -10,7 +10,7 @@
 
 已发布镜像：
 
-- `ghcr.io/marod1m/hlm-demo:v0.5.7`
+- `ghcr.io/marod1m/hlm-demo:v0.5.8`
 - `ghcr.io/marod1m/hlm-demo:latest`
 
 镜像 digest 以 GitHub Packages 页面为准，避免文档中的 digest 随重建失效。
@@ -194,8 +194,9 @@ docker compose up -d
 
 1. 检查数据库 schema。
 2. 需要升级时先备份到 `data/backups/migration-pre/`。
-3. 执行内建迁移到 v17。
-   - v17 会幂等补齐 `downloader.category` 与 `session_ttl_seconds`，修复历史库缺少列导致的启动失败。
+3. 执行内建迁移到 v18。
+   - v17 幂等补齐 `downloader.category` 与 `session_ttl_seconds`。
+   - v18 为 `file_link_map.dest_path`、`hardlink_cache.dest_path` 建索引，并为活跃后台任务增加 `run_key` 部分唯一索引；如检测到历史重复活跃任务会跳过唯一索引并记录日志。
 4. 修复越界映射、孤立待确认记录。
 5. 迁移旧凭据加密格式。
 
@@ -219,16 +220,19 @@ curl http://127.0.0.1:5000/api/v1/jobs
 创建后台任务（本地无认证模式）：
 
 ```bash
+# 先访问一次页面建立会话并取得 _csrf_token，然后：
 curl -X POST http://127.0.0.1:5000/api/v1/jobs \
   -H 'Content-Type: application/json' \
+  -H 'Cookie: session=<session-cookie>' \
+  -H 'X-CSRF-Token: <session-csrf-token>' \
   -d '{"type":"hardlink","target_id":1}'
 ```
 
-> API 与页面共用登录态；启用登录时请先登录再调用。
+> API 与页面共用登录态；所有写请求（含 API POST/PUT/PATCH/DELETE）都需要与会话匹配的 `X-CSRF-Token`。启用登录时请先登录再调用。
 
 ### 升级兼容性
 
-- 数据库 schema 仍为 v17，无需迁移。
+- 数据库 schema 升到 v18，启动时自动迁移。
 - 新增配置项启动时自动补写；已移除功能的旧配置行不会影响运行。
 - 旧页面路由全部保留，书签可继续使用。
 - 旧任务与 Cron 配置保持兼容；无法识别的 Cron 会落到“自定义”表达式。
@@ -282,22 +286,22 @@ bash scripts/build_image.sh
 或手动：
 
 ```bash
-docker build -t ghcr.io/marod1m/hlm-demo:v0.5.7 .
-docker tag ghcr.io/marod1m/hlm-demo:v0.5.7 ghcr.io/marod1m/hlm-demo:latest
+docker build -t ghcr.io/marod1m/hlm-demo:v0.5.8 .
+docker tag ghcr.io/marod1m/hlm-demo:v0.5.8 ghcr.io/marod1m/hlm-demo:latest
 ```
 
 推送：
 
 ```bash
-docker push ghcr.io/marod1m/hlm-demo:v0.5.7
+docker push ghcr.io/marod1m/hlm-demo:v0.5.8
 docker push ghcr.io/marod1m/hlm-demo:latest
 ```
 
 或打 tag 触发 GitHub Actions：
 
 ```bash
-git tag v0.5.7
-git push origin v0.5.7
+git tag v0.5.8
+git push origin v0.5.8
 ```
 
 CI 会构建 `linux/amd64` 与 `linux/arm64` 镜像并推送到 GHCR。

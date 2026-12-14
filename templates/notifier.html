@@ -29,7 +29,7 @@
               </div>
               <div class="col-md-6">
                 <label class="form-label">类型</label>
-                <select class="form-select" name="type">
+                <select class="form-select" name="type" id="notifierType" data-notifier-type>
                   <option value="telegram">Telegram</option>
                   <option value="apprise">Apprise</option>
                 </select>
@@ -40,10 +40,10 @@
             <div class="section-title mb-2">连接配置</div>
             <div class="row g-3">
               <div class="col-12">
-                <label class="form-label">机器人令牌 / Apprise URL</label>
+                <label class="form-label" data-notifier-key-label>机器人令牌</label>
                 <input class="form-control" name="api_key" required>
               </div>
-              <div class="col-md-6">
+              <div class="col-md-6" data-notifier-field="chat">
                 <label class="form-label">聊天编号（Telegram）</label>
                 <input class="form-control" name="chat_id">
               </div>
@@ -65,7 +65,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
-window.HLMAjax&&window.HLMAjax.bind();
-</script>
+<script src="/static/js/notifier.js?v={{ app_version }}"></script>
 {% endblock %}

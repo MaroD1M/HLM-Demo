@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 class MigrationService:
-    TARGET_SCHEMA_VERSION = 17
+    TARGET_SCHEMA_VERSION = 18
 
     def __init__(self, db, logger, instance_path_getter, app_version_getter, get_config, run_sqlite_backup):
         self.db = db
@@ -215,6 +215,25 @@ class MigrationService:
                 if col not in existing:
                     self.db.session.execute(self.db.text(sql))
 
+    def _migration_v18(self):
+        # Query hot paths filter by dest_path (reverse lookup during delete linkage).
+        for table in ('file_link_map', 'hardlink_cache'):
+            existing = {row[1] for row in self.db.session.execute(self.db.text(f'PRAGMA table_info({table})')).fetchall()}
+            if 'dest_path' in existing:
+                self.db.session.execute(self.db.text(f'CREATE INDEX IF NOT EXISTS idx_{table}_dest_path ON {table}(dest_path)'))
+        # Prevent duplicate active jobs for the same run_key under concurrent requests.
+        job_queue_cols = {row[1] for row in self.db.session.execute(self.db.text('PRAGMA table_info(job_queue)')).fetchall()}
+        if {'run_key', 'status'} <= job_queue_cols:
+            duplicate = self.db.session.execute(self.db.text(
+                "SELECT run_key FROM job_queue WHERE status IN ('queued','running') GROUP BY run_key HAVING COUNT(*) > 1 LIMIT 1"
+            )).first()
+            if duplicate:
+                self.logger.warning('skipping active job_queue unique index; duplicate run_key=%s exists', duplicate[0])
+            else:
+                self.db.session.execute(self.db.text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS idx_job_queue_run_key_active ON job_queue(run_key) WHERE status IN ('queued','running')"
+                ))
+
     def ensure_compat_columns(self):
         target = self.get_target_schema_version()
         current = self._get_schema_version()
@@ -223,7 +242,7 @@ class MigrationService:
             return
         migrations = {
             1: self._migration_v1, 2: self._migration_v2, 3: self._migration_v3, 4: self._migration_v4, 5: self._migration_v5,
-            6: self._migration_v6, 7: self._migration_v7, 8: self._migration_v8, 9: self._migration_v9, 10: self._migration_v10, 11: self._migration_v11, 12: self._migration_v12, 13: self._migration_v13, 14: self._migration_v14, 15: self._migration_v15, 16: self._migration_v16, 17: self._migration_v17,
+            6: self._migration_v6, 7: self._migration_v7, 8: self._migration_v8, 9: self._migration_v9, 10: self._migration_v10, 11: self._migration_v11, 12: self._migration_v12, 13: self._migration_v13, 14: self._migration_v14, 15: self._migration_v15, 16: self._migration_v16, 17: self._migration_v17, 18: self._migration_v18,
         }
         for version in range(current + 1, target + 1):
             migrations[version]()

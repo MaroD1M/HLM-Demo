@@ -621,13 +621,17 @@ def test_job_queue_api_create_status_and_stop():
         app_module.JobQueue.query.delete()
         app_module.db.session.commit()
     try:
-        created = client.post('/api/v1/jobs', json={'type': 'backup'})
+        client.get('/')
+        with client.session_transaction() as sess:
+            csrf = sess['_csrf_token']
+        headers = {'X-CSRF-Token': csrf}
+        created = client.post('/api/v1/jobs', json={'type': 'backup'}, headers=headers)
         assert created.status_code == 201
         job = created.get_json()['job']
         fetched = client.get(f"/api/v1/jobs/{job['id']}")
         assert fetched.status_code == 200
         assert fetched.get_json()['job']['status'] == 'queued'
-        stopped = client.post(f"/api/v1/jobs/{job['id']}/stop")
+        stopped = client.post(f"/api/v1/jobs/{job['id']}/stop", headers=headers)
         assert stopped.status_code == 200
         assert stopped.get_json()['ok'] is True
     finally:
@@ -904,3 +908,34 @@ def test_job_queue_priority_and_retry():
         assert app_module.db.session.get(app_module.JobQueue, high.id).status == 'success'
         app_module.JobQueue.query.delete()
         app_module.db.session.commit()
+
+
+def test_api_post_requires_csrf():
+    client = app_module.app.test_client()
+    resp = client.post('/api/v1/jobs', json={'type': 'backup'})
+    assert resp.status_code == 400
+
+
+def test_settings_save_rejects_unknown_scope():
+    client = app_module.app.test_client()
+    client.get('/')
+    with client.session_transaction() as sess:
+        token = sess['_csrf_token']
+    resp = client.post(
+        '/settings/save',
+        data={'csrf_token': token, 'save_scope': 'bogus', 'log_retention_days': '30'},
+        headers={'X-Requested-With': 'XMLHttpRequest'},
+    )
+    assert resp.status_code == 400
+
+
+def test_auth_failure_lockout_is_shared_via_file():
+    ip = '203.0.113.77'
+    app_module._clear_auth_failure(ip)
+    for _ in range(app_module.AUTH_FAIL_MAX_TIMES):
+        app_module._record_auth_failure(ip)
+    blocked, seconds = app_module._auth_is_blocked(ip)
+    assert blocked is True
+    assert seconds > 0
+    app_module._clear_auth_failure(ip)
+    assert app_module._auth_is_blocked(ip)[0] is False

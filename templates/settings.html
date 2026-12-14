@@ -3,8 +3,6 @@
 {% block content %}
 <div class="page-head">
   <h3 class="mb-0">系统设置</h3>
-  <div class="page-actions">
-  </div>
 </div>
 
 <nav class="settings-nav segmented" role="tablist" aria-label="设置分区">
@@ -103,8 +101,8 @@
           </label>
           <select class="form-select" name="delete_match_strict_mode"><option value="true" {% if settings.get('delete_match_strict_mode','true')=='true' %}selected{% endif %}>严格</option><option value="false" {% if settings.get('delete_match_strict_mode')=='false' %}selected{% endif %}>宽松</option></select>
         </div>
-        <div class="col-md-4 section-subcard"><label class="form-label">Cross-seed 保护</label><select class="form-select" name="delete_protect_cross_seed"><option value="true" {% if settings.get('delete_protect_cross_seed','true')=='true' %}selected{% endif %}>开启（推荐）</option><option value="false" {% if settings.get('delete_protect_cross_seed')=='false' %}selected{% endif %}>关闭</option></select><div class="form-text">检测到同一内容被其他种子复用时，不自动删种，转为待确认。</div></div>
-        <div class="col-md-4 section-subcard"><label class="form-label">删除对侧文件时使用回收站</label><select class="form-select" name="delete_recycle_bin_enabled"><option value="false" {% if settings.get('delete_recycle_bin_enabled','false')=='false' %}selected{% endif %}>否（直接删除）</option><option value="true" {% if settings.get('delete_recycle_bin_enabled')=='true' %}selected{% endif %}>是（推荐）</option></select><div class="form-text">开启后移入回收目录，避免不可逆误删。</div></div>
+        <div class="col-md-4 section-subcard"><label class="form-label">Cross-seed 保护<i class="fa-solid fa-circle-info hint-icon ms-1" data-bs-toggle="tooltip" title="检测到同一内容被其他种子复用时，不自动删种，转为待确认。"></i></label><select class="form-select" name="delete_protect_cross_seed"><option value="true" {% if settings.get('delete_protect_cross_seed','true')=='true' %}selected{% endif %}>开启（推荐）</option><option value="false" {% if settings.get('delete_protect_cross_seed')=='false' %}selected{% endif %}>关闭</option></select></div>
+        <div class="col-md-4 section-subcard"><label class="form-label">删除对侧文件时使用回收站<i class="fa-solid fa-circle-info hint-icon ms-1" data-bs-toggle="tooltip" title="开启后移入回收目录，避免不可逆误删。"></i></label><select class="form-select" name="delete_recycle_bin_enabled"><option value="false" {% if settings.get('delete_recycle_bin_enabled','false')=='false' %}selected{% endif %}>否（直接删除）</option><option value="true" {% if settings.get('delete_recycle_bin_enabled')=='true' %}selected{% endif %}>是（推荐）</option></select></div>
         <div class="col-md-4 section-subcard"><label class="form-label">回收站目录
           <i class="fa-solid fa-circle-info hint-icon ms-1" data-bs-toggle="tooltip" title="容器路径，建议挂载到宿主机以便持久化。"></i>
         </label><input class="form-control" name="delete_recycle_bin_dir" value="{{ settings.get('delete_recycle_bin_dir','/app/data/recycle') }}"></div>
@@ -125,7 +123,7 @@
           </label>
           <select class="form-select" name="pending_source_log_mode"><option value="aggregate" {% if settings.get('pending_source_log_mode','aggregate')=='aggregate' %}selected{% endif %}>聚合</option><option value="detail" {% if settings.get('pending_source_log_mode')=='detail' %}selected{% endif %}>明细</option></select>
         </div>
-        <div class="col-md-4 section-subcard"><label class="form-label">批量异常熔断</label><select class="form-select" name="delete_anomaly_guard_enabled"><option value="true" {% if settings.get('delete_anomaly_guard_enabled','true')=='true' %}selected{% endif %}>开启（推荐）</option><option value="false" {% if settings.get('delete_anomaly_guard_enabled')=='false' %}selected{% endif %}>关闭</option></select><div class="form-text">命中数超过阈值且比例过高时中止本轮删除，避免挂载异常导致批量误删。</div></div>
+        <div class="col-md-4 section-subcard"><label class="form-label">批量异常熔断<i class="fa-solid fa-circle-info hint-icon ms-1" data-bs-toggle="tooltip" title="命中数超过阈值且比例过高时中止本轮删除，避免挂载异常导致批量误删。"></i></label><select class="form-select" name="delete_anomaly_guard_enabled"><option value="true" {% if settings.get('delete_anomaly_guard_enabled','true')=='true' %}selected{% endif %}>开启（推荐）</option><option value="false" {% if settings.get('delete_anomaly_guard_enabled')=='false' %}selected{% endif %}>关闭</option></select></div>
         <div class="col-md-4 section-subcard"><label class="form-label">熔断最小命中数</label><input class="form-control" type="number" min="1" name="delete_anomaly_min_candidates" value="{{ settings.get('delete_anomaly_min_candidates', 50) }}"></div>
         <div class="col-md-4 section-subcard"><label class="form-label">熔断缺失比例(%)
           <i class="fa-solid fa-circle-info hint-icon ms-1" data-bs-toggle="tooltip" title="默认 50%，仅在同时达到最小命中数时生效。"></i>
@@ -258,36 +256,5 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script>
-(function(){
-  var tabs=[].slice.call(document.querySelectorAll('[data-settings-tab]'));
-  var panes=[].slice.call(document.querySelectorAll('[data-settings-pane]'));
-  if(!tabs.length || !panes.length) return;
-  var alias={ 'settings-general':'basic', 'settings-log':'basic', 'settings-delete':'linkage', 'settings-source':'linkage', 'settings-network':'automation', 'settings-backfill':'automation', 'settings-backup':'backup', 'settings-snapshot':'backup' };
-  function show(name){
-    if(!panes.some(function(p){return p.dataset.settingsPane===name;})) name=tabs[0].dataset.settingsTab;
-    tabs.forEach(function(t){ var on=t.dataset.settingsTab===name; t.classList.toggle('active',on); t.setAttribute('aria-selected', on?'true':'false'); t.tabIndex=on?0:-1; });
-    panes.forEach(function(p){ p.classList.toggle('d-none', p.dataset.settingsPane!==name); });
-    try{ history.replaceState(null,'','#settings-'+name); }catch(_){}
-  }
-  tabs.forEach(function(t){ t.addEventListener('click', function(){ show(t.dataset.settingsTab); }); });
-  tabs.forEach(function(t){
-    t.addEventListener('keydown', function(ev){
-      var i=tabs.indexOf(t);
-      var next=null;
-      if(ev.key==='ArrowRight') next=tabs[(i+1)%tabs.length];
-      else if(ev.key==='ArrowLeft') next=tabs[(i-1+tabs.length)%tabs.length];
-      else if(ev.key==='Home') next=tabs[0];
-      else if(ev.key==='End') next=tabs[tabs.length-1];
-      if(next){ ev.preventDefault(); show(next.dataset.settingsTab); next.focus(); }
-    });
-  });
-  function tabFromHash(){
-    var hash=(location.hash||'').replace('#','');
-    return alias[hash] || (hash.indexOf('settings-')===0 ? hash.slice('settings-'.length) : '');
-  }
-  show(tabFromHash() || tabs[0].dataset.settingsTab);
-  window.addEventListener('hashchange', function(){ show(tabFromHash() || tabs[0].dataset.settingsTab); });
-})();
-</script>
+<script src="/static/js/settings.js?v={{ app_version }}"></script>
 {% endblock %}

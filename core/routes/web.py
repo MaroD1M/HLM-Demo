@@ -2,7 +2,6 @@
 
 from pathlib import Path
 import json
-import os
 import time
 import secrets
 import shutil
@@ -22,8 +21,9 @@ from core.services.config_service import (
     validate_setting_value,
 )
 from core.services.operation_guard_service import build_operation_preview, run_preflight_checks
-from core.services.pagination import parse_page_params, paginate_query
+from core.services.pagination import PER_PAGE_OPTIONS, parse_page_params, paginate_query
 from core.services.search_utils import contains_pattern
+from core.services.path_utils import is_within, paths_overlap
 
 web_bp = Blueprint('web_bp', __name__)
 
@@ -103,6 +103,16 @@ OPERATION_TYPE_LABELS = {
     'settings_snapshot_deleted': '删除配置快照',
     'diagnostics_support_bundle': '导出支持包',
     'diagnostics_support_bundle_failed': '导出支持包失败',
+    'admin_password_changed': '修改管理员密码',
+    'job_enqueued': '加入后台队列',
+    'job_queue_history_cleared': '清理后台任务历史',
+    'job_queue_stop_requested': '请求停止后台任务',
+    'linked_file_recycled': '删除联动-已移入回收站',
+    'process_control': '进程控制',
+    'recycle_deleted': '永久删除回收站文件',
+    'recycle_restored': '从回收站恢复',
+    'security_critical_guard_failed': '关键操作口令校验失败',
+    'security_read_only_blocked': '只读模式拦截写操作',
 }
 
 
@@ -193,14 +203,18 @@ def init_web_routes(ctx: RouteDeps):
         return redirect(redirect_path)
 
     def _paths_overlap(first, second):
-        try:
-            a = Path(first).resolve(strict=False)
-            b = Path(second).resolve(strict=False)
-        except Exception:
-            return False
-        a_text = str(a)
-        b_text = str(b)
-        return a_text == b_text or a_text.startswith(b_text + os.sep) or b_text.startswith(a_text + os.sep)
+        return paths_overlap(first, second)
+
+    def _normalize_proxy_url(raw):
+        text = (raw or '').strip()
+        if not text:
+            return None, None
+        if len(text) > 300:
+            return None, '代理地址过长（最大 300 字符）'
+        parsed = urlparse(text)
+        if parsed.scheme not in {'http', 'https'} or not parsed.hostname:
+            return None, '代理地址必须是 http:// 或 https:// 开头且包含主机'
+        return text, None
 
     def _worker_is_live():
         desired = str(get_config('worker_desired_state', 'running') or 'running').strip().lower()
@@ -218,8 +232,13 @@ def init_web_routes(ctx: RouteDeps):
         except Exception:
             return False
 
+    def _background_available():
+        # Embedded mode manages its own worker; queueing avoids blocking the HTTP request
+        # even during a brief worker restart. External mode keeps the synchronous fallback.
+        return _worker_is_live() or bool(embedded_supervisor_enabled())
+
     def _enqueue_if_worker(job_type, target_id=None, job_name=None, payload=None):
-        if not _worker_is_live():
+        if not _background_available():
             return None, ''
         row, _created, message = enqueue_job(job_type, target_id=target_id, source='web', job_name=job_name, payload=payload)
         if row:
@@ -308,7 +327,7 @@ def init_web_routes(ctx: RouteDeps):
             return str(dt_obj)
 
 
-    def _hardlink_payload():
+    def _hardlink_payload(include_options=False):
         q = (request.args.get('q') or '').strip()
         enabled = (request.args.get('enabled') or 'all').strip().lower()
         if enabled not in {'all', 'enabled', 'disabled'}:
@@ -326,12 +345,8 @@ def init_web_routes(ctx: RouteDeps):
 
         tasks, total_count, total_pages, page = paginate_query(query, params['page'], params['per_page'])
 
-        return {
+        payload = {
             'tasks': tasks,
-            'downloaders': Downloader.query.all(),
-            'notifiers': Notifier.query.all(),
-            'default_extensions': get_config('default_extensions', DEFAULT_EXTENSIONS),
-            'default_exclude_dirs': get_config('default_exclude_dirs', DEFAULT_EXCLUDE_DIRS),
             'q': q,
             'enabled': enabled,
             'page': page,
@@ -340,6 +355,14 @@ def init_web_routes(ctx: RouteDeps):
             'total_pages': total_pages,
             'total_count': total_count,
         }
+        if include_options:
+            payload.update({
+                'downloaders': Downloader.query.all(),
+                'notifiers': Notifier.query.all(),
+                'default_extensions': get_config('default_extensions', DEFAULT_EXTENSIONS),
+                'default_exclude_dirs': get_config('default_exclude_dirs', DEFAULT_EXCLUDE_DIRS),
+            })
+        return payload
 
 
     def _compat_delete_task(task_id):
@@ -448,10 +471,28 @@ def init_web_routes(ctx: RouteDeps):
                     return f'每 {int(step)} 分钟执行一次'
         return '自定义 Cron（可参考下方示例）'
 
+    def _bump_cron_revision():
+        try:
+            set_config('cron_revision', datetime.now(UTC).isoformat())
+        except Exception:
+            pass
+
     def _cron_payload():
         jobs = CronJob.query.all()
         cron_next_runs = {}
         cron_last_execs = {}
+        # Single query instead of one query per job (N+1).
+        recent_cron_logs = (
+            JobExecutionLog.query.filter_by(source='cron')
+            .order_by(JobExecutionLog.started_at.desc())
+            .limit(500)
+            .all()
+        )
+        last_by_key = {}
+        for log_row in recent_cron_logs:
+            key = (log_row.job_name, log_row.job_type)
+            if key not in last_by_key:
+                last_by_key[key] = log_row
         for job in jobs:
             next_local = '-'
             sch_job = scheduler.get_job(f'cron_{job.id}')
@@ -459,8 +500,7 @@ def init_web_routes(ctx: RouteDeps):
                 next_local = _fmt_local_dt(sch_job.next_run_time)
             cron_next_runs[job.id] = next_local
 
-            # Use cron job id in display query to avoid mixing records when multiple maintenance jobs share task_type/target_id(None).
-            last = JobExecutionLog.query.filter_by(source='cron', job_name=job.name, job_type=job.task_type).order_by(JobExecutionLog.started_at.desc()).first()
+            last = last_by_key.get((job.name, job.task_type))
             if last:
                 cron_last_execs[job.id] = {
                     'status': last.status or '-',
@@ -476,7 +516,6 @@ def init_web_routes(ctx: RouteDeps):
             'cron_next_runs': cron_next_runs,
             'cron_last_execs': cron_last_execs,
             'hardlink_tasks': HardlinkTask.query.all(),
-            'delete_tasks': DeleteMonitorTask.query.all(),
         }
 
     JOB_TYPE_LABELS = {
@@ -543,8 +582,8 @@ def init_web_routes(ctx: RouteDeps):
 
     @web_bp.route('/')
     def dashboard():
-        hardlink_tasks = HardlinkTask.query.all()
-        delete_tasks = DeleteMonitorTask.query.all()
+        total_tasks = HardlinkTask.query.count() + DeleteMonitorTask.query.count()
+        cron_count = CronJob.query.count()
         recent_20 = JobExecutionLog.query.order_by(JobExecutionLog.started_at.desc()).limit(20).all()
         executions = recent_20[:10]
         status_counts = dict(
@@ -593,22 +632,13 @@ def init_web_routes(ctx: RouteDeps):
 
         return render_template(
             'dashboard.html',
-            hardlink_tasks=hardlink_tasks,
-            delete_tasks=delete_tasks,
-            downloaders=Downloader.query.all(),
-            notifiers=Notifier.query.all(),
-            cron_jobs=CronJob.query.all(),
             recent_logs=OperationLog.query.order_by(OperationLog.created_at.desc()).limit(10).all(),
             recent_executions=executions,
             running_count=len(running_snaps),
-            total_tasks=len(hardlink_tasks) + len(delete_tasks),
-            hardlink_count=len(hardlink_tasks),
-            delete_count=len(delete_tasks),
-            downloader_count=Downloader.query.count(),
-            notifier_count=Notifier.query.count(),
+            total_tasks=total_tasks,
+            cron_count=cron_count,
             success_runs=success_runs,
             failed_runs=failed_runs,
-            running_executions=running_snaps,
             stale_running_ids=stale_running_ids,
             success_rate_20=success_rate_20,
             success_20=success_20,
@@ -676,7 +706,7 @@ def init_web_routes(ctx: RouteDeps):
 
     @web_bp.route('/hardlink/new')
     def hardlink_new_page():
-        return render_template('hardlink_new.html', **_hardlink_payload())
+        return render_template('hardlink_new.html', **_hardlink_payload(include_options=True))
 
     @web_bp.route('/hardlink/edit/<int:task_id>')
     def hardlink_edit_page(task_id):
@@ -684,78 +714,88 @@ def init_web_routes(ctx: RouteDeps):
         if not task:
             flash('任务不存在', 'danger')
             return redirect('/hardlink')
-        payload = _hardlink_payload()
+        payload = _hardlink_payload(include_options=True)
         payload['task'] = task
         return render_template('hardlink_edit.html', **payload)
 
-    @web_bp.route('/hardlink/add', methods=['POST'])
-    def hardlink_add():
-        name = (request.form.get('name') or '').strip()
-        source_dir = str(Path(request.form.get('source_dir', '')))
-        dest_dir = str(Path(request.form.get('dest_dir', '')))
+    def _parse_hardlink_form():
+        form = request.form
+        name = (form.get('name') or '').strip()
+        source_dir = str(Path(form.get('source_dir', '')))
+        dest_dir = str(Path(form.get('dest_dir', '')))
         if not name:
             candidate = (Path(source_dir).name or Path(dest_dir).name or '硬链接任务').strip()
             name = candidate[:100]
-        extensions = request.form.get('extensions', '').strip() or get_config('default_extensions', DEFAULT_EXTENSIONS)
-        exclude_dirs = request.form.get('exclude_dirs', '').strip() or get_config('default_exclude_dirs', DEFAULT_EXCLUDE_DIRS)
-        exclude_extensions = (request.form.get('exclude_extensions', '') or '').strip()
-        create_folder = request.form.get('create_folder') == 'on'
-        use_cache = request.form.get('use_cache') == 'on'
-        monitor_source_delete = request.form.get('monitor_source_delete') == 'on'
-        monitor_dest_delete = request.form.get('monitor_dest_delete') == 'on'
-        delete_downloader_id = request.form.get('delete_downloader_id', type=int)
-        delete_notifier_id = request.form.get('delete_notifier_id', type=int)
-        delete_cooldown_seconds = request.form.get('delete_cooldown_seconds', type=int)
-        delete_max_deletes_per_run = request.form.get('delete_max_deletes_per_run', type=int)
-        delete_dry_run = request.form.get('delete_dry_run') == 'on'
-        delete_notify_on_delete = request.form.get('delete_notify_on_delete') == 'on'
-        delete_notify_on_risky_delete = request.form.get('delete_notify_on_risky_delete') == 'on'
+        extensions = form.get('extensions', '').strip() or get_config('default_extensions', DEFAULT_EXTENSIONS)
+        exclude_dirs = form.get('exclude_dirs', '').strip() or get_config('default_exclude_dirs', DEFAULT_EXCLUDE_DIRS)
+        exclude_extensions = (form.get('exclude_extensions', '') or '').strip()
+        create_folder = form.get('create_folder') == 'on'
+        use_cache = form.get('use_cache') == 'on'
+        monitor_source_delete = form.get('monitor_source_delete') == 'on'
+        monitor_dest_delete = form.get('monitor_dest_delete') == 'on'
+        delete_downloader_id = form.get('delete_downloader_id', type=int)
+        delete_notifier_id = form.get('delete_notifier_id', type=int)
+        delete_cooldown_seconds = form.get('delete_cooldown_seconds', type=int)
+        delete_max_deletes_per_run = form.get('delete_max_deletes_per_run', type=int)
+        delete_dry_run = form.get('delete_dry_run') == 'on'
+        delete_notify_on_delete = form.get('delete_notify_on_delete') == 'on'
+        delete_notify_on_risky_delete = form.get('delete_notify_on_risky_delete') == 'on'
+        min_file_age = form.get('min_file_age_seconds', type=int)
 
         if not name:
-            return _json_or_redirect(False, '任务名称不能为空', '/hardlink', status=400)
+            return None, '任务名称不能为空'
         if len(name) > 100:
-            return _json_or_redirect(False, '任务名称不能超过 100 个字符', '/hardlink', status=400)
+            return None, '任务名称不能超过 100 个字符'
         if len(extensions) > 500:
-            return _json_or_redirect(False, '扩展名白名单不能超过 500 个字符', '/hardlink', status=400)
+            return None, '扩展名白名单不能超过 500 个字符'
         if len(exclude_dirs) > 500:
-            return _json_or_redirect(False, '排除目录不能超过 500 个字符', '/hardlink', status=400)
+            return None, '排除目录不能超过 500 个字符'
         if len(exclude_extensions) > 500:
-            return _json_or_redirect(False, '排除扩展名不能超过 500 个字符', '/hardlink', status=400)
+            return None, '排除扩展名不能超过 500 个字符'
         for label, val in [('源目录', source_dir), ('目标目录', dest_dir)]:
             ok, msg = validate_path(val)
             if not ok:
-                return _json_or_redirect(False, f'{label}无效: {msg}', '/hardlink', status=400)
+                return None, f'{label}无效: {msg}'
         if _paths_overlap(source_dir, dest_dir):
-            return _json_or_redirect(False, '源目录与目标目录不能相同或互相包含', '/hardlink', status=400)
-
-        min_file_age = request.form.get('min_file_age_seconds', type=int)
+            return None, '源目录与目标目录不能相同或互相包含'
         if min_file_age is None or min_file_age < 0 or min_file_age > 86400:
-            return _json_or_redirect(False, '最小文件年龄必须在 0-86400 秒之间', '/hardlink', status=400)
+            return None, '最小文件年龄必须在 0-86400 秒之间'
         if delete_cooldown_seconds is None or delete_cooldown_seconds < 0 or delete_cooldown_seconds > 86400:
-            return _json_or_redirect(False, '删除联动冷却秒数必须在 0-86400 秒之间', '/hardlink', status=400)
+            return None, '删除联动冷却秒数必须在 0-86400 秒之间'
         if delete_max_deletes_per_run is None or delete_max_deletes_per_run < 1 or delete_max_deletes_per_run > 1000:
-            return _json_or_redirect(False, '删除联动单次最大删除必须在 1-1000 之间', '/hardlink', status=400)
+            return None, '删除联动单次最大删除必须在 1-1000 之间'
+        if delete_downloader_id and not db.session.get(Downloader, delete_downloader_id):
+            return None, '删除联动下载器不存在'
+        if delete_notifier_id and not db.session.get(Notifier, delete_notifier_id):
+            return None, '删除联动通知器不存在'
 
-        task = HardlinkTask(
-            name=name,
-            source_dir=source_dir,
-            dest_dir=dest_dir,
-            extensions=extensions,
-            exclude_dirs=exclude_dirs,
-            exclude_extensions=exclude_extensions,
-            create_folder=create_folder,
-            use_cache=use_cache,
-            min_file_age_seconds=min_file_age,
-            monitor_source_delete=monitor_source_delete,
-            monitor_dest_delete=monitor_dest_delete,
-            delete_downloader_id=delete_downloader_id,
-            delete_notifier_id=delete_notifier_id,
-            delete_cooldown_seconds=delete_cooldown_seconds,
-            delete_max_deletes_per_run=delete_max_deletes_per_run,
-            delete_dry_run=delete_dry_run,
-            delete_notify_on_delete=delete_notify_on_delete,
-            delete_notify_on_risky_delete=delete_notify_on_risky_delete,
-        )
+        return {
+            'name': name,
+            'source_dir': source_dir,
+            'dest_dir': dest_dir,
+            'extensions': extensions,
+            'exclude_dirs': exclude_dirs,
+            'exclude_extensions': exclude_extensions,
+            'create_folder': create_folder,
+            'use_cache': use_cache,
+            'min_file_age_seconds': min_file_age,
+            'monitor_source_delete': monitor_source_delete,
+            'monitor_dest_delete': monitor_dest_delete,
+            'delete_downloader_id': delete_downloader_id,
+            'delete_notifier_id': delete_notifier_id,
+            'delete_cooldown_seconds': delete_cooldown_seconds,
+            'delete_max_deletes_per_run': delete_max_deletes_per_run,
+            'delete_dry_run': delete_dry_run,
+            'delete_notify_on_delete': delete_notify_on_delete,
+            'delete_notify_on_risky_delete': delete_notify_on_risky_delete,
+        }, None
+
+    @web_bp.route('/hardlink/add', methods=['POST'])
+    def hardlink_add():
+        data, error = _parse_hardlink_form()
+        if error:
+            return _json_or_redirect(False, error, '/hardlink', status=400)
+        task = HardlinkTask(**data)
         db.session.add(task)
         db.session.commit()
         log_operation('hardlink_task_created', 'HardlinkTask', task.id, task.name)
@@ -770,78 +810,21 @@ def init_web_routes(ctx: RouteDeps):
         if not task:
             return _json_or_redirect(False, '任务不存在', '/hardlink', status=404)
 
-        name = (request.form.get('name') or '').strip()
-        source_dir = str(Path(request.form.get('source_dir', '')))
-        dest_dir = str(Path(request.form.get('dest_dir', '')))
-        if not name:
-            candidate = (Path(source_dir).name or Path(dest_dir).name or '硬链接任务').strip()
-            name = candidate[:100]
-        extensions = request.form.get('extensions', '').strip() or get_config('default_extensions', DEFAULT_EXTENSIONS)
-        exclude_dirs = request.form.get('exclude_dirs', '').strip() or get_config('default_exclude_dirs', DEFAULT_EXCLUDE_DIRS)
-        exclude_extensions = request.form.get('exclude_extensions', '')
-        create_folder = request.form.get('create_folder') == 'on'
-        use_cache = request.form.get('use_cache') == 'on'
-        monitor_source_delete = request.form.get('monitor_source_delete') == 'on'
-        monitor_dest_delete = request.form.get('monitor_dest_delete') == 'on'
-        delete_downloader_id = request.form.get('delete_downloader_id', type=int)
-        delete_notifier_id = request.form.get('delete_notifier_id', type=int)
-        delete_cooldown_seconds = request.form.get('delete_cooldown_seconds', type=int)
-        delete_max_deletes_per_run = request.form.get('delete_max_deletes_per_run', type=int)
-        delete_dry_run = request.form.get('delete_dry_run') == 'on'
-        delete_notify_on_delete = request.form.get('delete_notify_on_delete') == 'on'
-        delete_notify_on_risky_delete = request.form.get('delete_notify_on_risky_delete') == 'on'
-        min_file_age = request.form.get('min_file_age_seconds', type=int)
-
-        if not name:
-            return _json_or_redirect(False, '任务名称不能为空', '/hardlink', status=400)
-        if len(name) > 100:
-            return _json_or_redirect(False, '任务名称不能超过 100 个字符', '/hardlink', status=400)
-        if len(extensions) > 500:
-            return _json_or_redirect(False, '扩展名白名单不能超过 500 个字符', '/hardlink', status=400)
-        if len(exclude_dirs) > 500:
-            return _json_or_redirect(False, '排除目录不能超过 500 个字符', '/hardlink', status=400)
-        if len(exclude_extensions) > 500:
-            return _json_or_redirect(False, '排除扩展名不能超过 500 个字符', '/hardlink', status=400)
-        for label, val in [('源目录', source_dir), ('目标目录', dest_dir)]:
-            ok, msg = validate_path(val)
-            if not ok:
-                return _json_or_redirect(False, f'{label}无效: {msg}', '/hardlink', status=400)
-        if _paths_overlap(source_dir, dest_dir):
-            return _json_or_redirect(False, '源目录与目标目录不能相同或互相包含', '/hardlink', status=400)
-        if min_file_age is None or min_file_age < 0 or min_file_age > 86400:
-            return _json_or_redirect(False, '最小文件年龄必须在 0-86400 秒之间', '/hardlink', status=400)
-        if delete_cooldown_seconds is None or delete_cooldown_seconds < 0 or delete_cooldown_seconds > 86400:
-            return _json_or_redirect(False, '删除联动冷却秒数必须在 0-86400 秒之间', '/hardlink', status=400)
-        if delete_max_deletes_per_run is None or delete_max_deletes_per_run < 1 or delete_max_deletes_per_run > 1000:
-            return _json_or_redirect(False, '删除联动单次最大删除必须在 1-1000 之间', '/hardlink', status=400)
+        data, error = _parse_hardlink_form()
+        if error:
+            return _json_or_redirect(False, error, '/hardlink', status=400)
 
         path_changed = (
-            task.source_dir != source_dir
-            or task.dest_dir != dest_dir
-            or bool(task.create_folder) != bool(create_folder)
+            task.source_dir != data['source_dir']
+            or task.dest_dir != data['dest_dir']
+            or bool(task.create_folder) != bool(data['create_folder'])
         )
         invalidated = {'maps': 0, 'cache': 0, 'compat': 0}
         if path_changed:
             invalidated = _invalidate_hardlink_task_state(task)
 
-        task.name = name
-        task.source_dir = source_dir
-        task.dest_dir = dest_dir
-        task.extensions = extensions
-        task.exclude_dirs = exclude_dirs
-        task.exclude_extensions = exclude_extensions
-        task.create_folder = create_folder
-        task.use_cache = use_cache
-        task.min_file_age_seconds = min_file_age
-        task.monitor_source_delete = monitor_source_delete
-        task.monitor_dest_delete = monitor_dest_delete
-        task.delete_downloader_id = delete_downloader_id
-        task.delete_notifier_id = delete_notifier_id
-        task.delete_cooldown_seconds = delete_cooldown_seconds
-        task.delete_max_deletes_per_run = delete_max_deletes_per_run
-        task.delete_dry_run = delete_dry_run
-        task.delete_notify_on_delete = delete_notify_on_delete
-        task.delete_notify_on_risky_delete = delete_notify_on_risky_delete
+        for key, value in data.items():
+            setattr(task, key, value)
         db.session.commit()
         log_operation(
             'hardlink_task_updated',
@@ -910,7 +893,7 @@ def init_web_routes(ctx: RouteDeps):
         task = db.session.get(HardlinkTask, task_id)
         if not task:
             return _json_or_redirect(False, '任务不存在', '/hardlink', status=404)
-        if task.enabled and _worker_is_live():
+        if task.enabled and _background_available():
             row, _created, message = enqueue_job('hardlink', target_id=task.id, source='web')
             if row:
                 log_operation('job_enqueued', 'JobQueue', row.id, task.name, message)
@@ -1103,8 +1086,11 @@ def init_web_routes(ctx: RouteDeps):
         password = request.form.get('password') or ''
         if len(password) > 300:
             return _json_or_redirect(False, '密码过长（最大 300 字符）', '/downloader', status=400)
+        proxy_url, proxy_error = _normalize_proxy_url(request.form.get('proxy_url'))
+        if proxy_error:
+            return _json_or_redirect(False, proxy_error, '/downloader', status=400)
 
-        d = Downloader(name=name, type=request.form.get('type', 'qbittorrent'), host=host, port=port, username=request.form.get('username'), proxy_url=(request.form.get('proxy_url') or '').strip() or None, category=(request.form.get('category') or '').strip(), session_ttl_seconds=session_ttl_seconds)
+        d = Downloader(name=name, type=request.form.get('type', 'qbittorrent'), host=host, port=port, username=request.form.get('username'), proxy_url=proxy_url, category=(request.form.get('category') or '').strip(), session_ttl_seconds=session_ttl_seconds)
         d.set_password(password)
         db.session.add(d)
         db.session.commit()
@@ -1151,13 +1137,16 @@ def init_web_routes(ctx: RouteDeps):
         new_password = request.form.get('password') or ''
         if len(new_password) > 300:
             return _json_or_redirect(False, '密码过长（最大 300 字符）', '/downloader', status=400)
+        proxy_url, proxy_error = _normalize_proxy_url(request.form.get('proxy_url'))
+        if proxy_error:
+            return _json_or_redirect(False, proxy_error, '/downloader', status=400)
 
         d.name = name
         d.type = request.form.get('type', 'qbittorrent')
         d.host = host
         d.port = port
         d.username = request.form.get('username')
-        d.proxy_url = (request.form.get('proxy_url') or '').strip() or None
+        d.proxy_url = proxy_url
         d.category = (request.form.get('category') or '').strip()
         d.session_ttl_seconds = session_ttl_seconds
         if new_password.strip():
@@ -1205,7 +1194,10 @@ def init_web_routes(ctx: RouteDeps):
             return _json_or_redirect(False, '通知器名称和API Key不能为空', '/notifier', status=400)
         if len(api_key) > 300:
             return _json_or_redirect(False, 'API Key 过长（最大 300 字符）', '/notifier', status=400)
-        n = Notifier(name=name, type=request.form.get('type', 'telegram'), api_key='', chat_id=request.form.get('chat_id'), proxy_url=(request.form.get('proxy_url') or '').strip() or None)
+        proxy_url, proxy_error = _normalize_proxy_url(request.form.get('proxy_url'))
+        if proxy_error:
+            return _json_or_redirect(False, proxy_error, '/notifier', status=400)
+        n = Notifier(name=name, type=request.form.get('type', 'telegram'), api_key='', chat_id=request.form.get('chat_id'), proxy_url=proxy_url)
         n.set_api_key(api_key)
         db.session.add(n)
         db.session.commit()
@@ -1238,13 +1230,16 @@ def init_web_routes(ctx: RouteDeps):
             return _json_or_redirect(False, '通知器名称不能为空', '/notifier', status=400)
         if len(api_key) > 300:
             return _json_or_redirect(False, 'API Key 过长（最大 300 字符）', '/notifier', status=400)
+        proxy_url, proxy_error = _normalize_proxy_url(request.form.get('proxy_url'))
+        if proxy_error:
+            return _json_or_redirect(False, proxy_error, '/notifier', status=400)
 
         n.name = name
         n.type = request.form.get('type', 'telegram')
         if api_key:
             n.set_api_key(api_key)
         n.chat_id = request.form.get('chat_id')
-        n.proxy_url = (request.form.get('proxy_url') or '').strip() or None
+        n.proxy_url = proxy_url
         db.session.commit()
         log_operation('notifier_updated', 'Notifier', n.id, n.name)
         payload = _notifier_payload()
@@ -1377,9 +1372,8 @@ def init_web_routes(ctx: RouteDeps):
             panel_view = 'mapping'
         if fail_state not in {'all', 'failed', 'permanent'}:
             fail_state = 'all'
-        allowed_per_page = {10, 20, 50, 100}
-        per_page_val = per_page if per_page is not None else request.args.get('per_page', 20, type=int)
-        if per_page_val not in allowed_per_page:
+        per_page_val = per_page if per_page is not None else parse_page_params(request.args)['per_page']
+        if per_page_val not in PER_PAGE_OPTIONS:
             per_page_val = 20
 
         mappings = []
@@ -1424,7 +1418,7 @@ def init_web_routes(ctx: RouteDeps):
             'fail_state': fail_state,
             'panel_view': panel_view,
             'per_page': per_page_val,
-            'per_page_options': [10, 20, 50, 100],
+            'per_page_options': list(PER_PAGE_OPTIONS),
         }
 
     @web_bp.route('/mapping')
@@ -1520,7 +1514,7 @@ def init_web_routes(ctx: RouteDeps):
                 extra={'job_id': existing_job.id, 'refresh_after_ms': 3000},
             )
 
-        if deep_retry and _worker_is_live():
+        if deep_retry and _background_available():
             job, _created, queue_msg = enqueue_job(
                 'backfill_single',
                 target_id=map_id,
@@ -1714,11 +1708,8 @@ def init_web_routes(ctx: RouteDeps):
             return False
         roots = [Path((get_config('delete_recycle_bin_dir', '/app/data/recycle') or '/app/data/recycle')).resolve(strict=False), (Path(current_app.instance_path) / 'recycle').resolve(strict=False)]
         for root in roots:
-            try:
-                target.relative_to(root)
+            if is_within(target, root):
                 return True
-            except Exception:
-                continue
         return False
 
     @web_bp.route('/recycle')
@@ -1750,7 +1741,8 @@ def init_web_routes(ctx: RouteDeps):
             return _json_or_redirect(True, '文件已恢复到原路径', '/recycle')
         except Exception as exc:
             db.session.rollback()
-            return _json_or_redirect(False, f'恢复失败: {exc}', '/recycle', status=400)
+            current_app.logger.warning('recycle_restore_failed id=%s err=%s', item_id, exc)
+            return _json_or_redirect(False, '恢复失败，请检查文件权限或查看系统日志', '/recycle', status=400)
 
     @web_bp.route('/recycle/delete/<int:item_id>', methods=['POST'])
     def recycle_delete(item_id):
@@ -1785,10 +1777,7 @@ def init_web_routes(ctx: RouteDeps):
         panel_view = (request.args.get('panel_view') or 'logs').strip().lower()
         if panel_view not in {'logs', 'executions'}:
             panel_view = 'logs'
-        allowed_per_page = {10, 20, 50, 100}
-        per_page = request.args.get('per_page', 20, type=int)
-        if per_page not in allowed_per_page:
-            per_page = 20
+        per_page = parse_page_params(request.args)['per_page']
 
         log_q = OperationLog.query
         if q:
@@ -1838,7 +1827,7 @@ def init_web_routes(ctx: RouteDeps):
             operation_type_labeler=_op_type_label,
             panel_view=panel_view,
             per_page=per_page,
-            per_page_options=[10, 20, 50, 100],
+            per_page_options=list(PER_PAGE_OPTIONS),
         )
 
     @web_bp.route('/logs/clear', methods=['POST'])
@@ -1914,7 +1903,12 @@ def init_web_routes(ctx: RouteDeps):
     @web_bp.route('/settings/save', methods=['POST'])
     def settings_save():
         save_scope = (request.form.get('save_scope') or '').strip()
-        allowed_keys = SETTINGS_SAVE_SCOPES.get(save_scope)
+        if save_scope:
+            allowed_keys = SETTINGS_SAVE_SCOPES.get(save_scope)
+            if allowed_keys is None:
+                return _json_or_redirect(False, f'未知的设置范围: {save_scope}', '/settings', status=400)
+        else:
+            allowed_keys = None
         ok, msg, changed_keys = _save_settings_from_form(request.form, allowed_keys=allowed_keys, save_scope=save_scope)
         redirect_to = '/settings/devops' if save_scope == 'update' else '/settings'
         if not ok:
@@ -2336,6 +2330,7 @@ def init_web_routes(ctx: RouteDeps):
         db.session.add(c)
         db.session.commit()
         update_cron_job(c.id)
+        _bump_cron_revision()
 
         if _wants_json():
             payload = _cron_payload()
@@ -2373,6 +2368,7 @@ def init_web_routes(ctx: RouteDeps):
         c.description = request.form.get('description')
         db.session.commit()
         update_cron_job(c.id)
+        _bump_cron_revision()
 
         if _wants_json():
             payload = _cron_payload()
@@ -2508,6 +2504,7 @@ def init_web_routes(ctx: RouteDeps):
         c.enabled = not c.enabled
         db.session.commit()
         update_cron_job(c.id)
+        _bump_cron_revision()
         state = '启用' if c.enabled else '禁用'
         if _wants_json():
             payload = _cron_payload()
@@ -2522,6 +2519,7 @@ def init_web_routes(ctx: RouteDeps):
             return _json_or_redirect(False, '定时任务不存在', '/cron', status=404)
         db.session.delete(c)
         db.session.commit()
+        _bump_cron_revision()
         if _wants_json():
             payload = _cron_payload()
             html = render_template('_cron_jobs_panel.html', **payload)

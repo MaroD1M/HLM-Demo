@@ -15,10 +15,10 @@
         <div class="dropdown d-inline-block">
           <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">选择</button>
           <ul class="dropdown-menu">
-            <li><button type="button" class="dropdown-item" onclick="selectAllFiltered()">全选筛选结果 ({{ map_total }})</button></li>
-            <li><button type="button" class="dropdown-item" onclick="selectAllCurrentPage('map-check')">全选本页</button></li>
-            <li><button type="button" class="dropdown-item" onclick="clearSelection('map-check')">取消全选</button></li>
-            <li><button type="button" class="dropdown-item" onclick="invertCurrentPage('map-check')">反选本页</button></li>
+            <li><button type="button" class="dropdown-item" data-map-action="select-filtered">全选筛选结果 ({{ map_total }})</button></li>
+            <li><button type="button" class="dropdown-item" data-map-action="select-page" data-map-check="map-check">全选本页</button></li>
+            <li><button type="button" class="dropdown-item" data-map-action="clear" data-map-check="map-check">取消全选</button></li>
+            <li><button type="button" class="dropdown-item" data-map-action="invert" data-map-check="map-check">反选本页</button></li>
           </ul>
         </div>
         <a class="badge text-bg-secondary align-self-center" href="/settings#processStatusCard" data-process-badge="worker">Worker 检查中</a>
@@ -26,12 +26,12 @@
 
       <div class="table-responsive table-shell">
         <table class="table table-sm align-middle table-fixed mapping-table table-grid list-card-table">
-          <thead><tr><th class="col-narrow"><input type="checkbox" aria-label="全选本页映射" onclick="toggleAllByClass('map-check', this.checked)"></th><th class="col-wide">源文件</th><th class="col-wide">目标文件</th><th class="col-mid">状态</th><th class="col-mid">回填</th><th class="col-mid">种子</th><th class="col-actions">操作</th></tr></thead>
+          <thead><tr><th class="col-narrow"><input type="checkbox" aria-label="全选本页映射" data-toggle-class="map-check"></th><th class="col-wide">源文件</th><th class="col-wide">目标文件</th><th class="col-mid">状态</th><th class="col-mid">回填</th><th class="col-mid">种子</th><th class="col-actions">操作</th></tr></thead>
           <tbody>
             {% if mappings %}
               {% for m in mappings %}
               <tr>
-                <td class="check-cell"><input class="form-check-input map-check" type="checkbox" value="{{ m.id }}"></td>
+                <td class="check-cell"><input class="form-check-input map-check" type="checkbox" value="{{ m.id }}" aria-label="选择映射记录 {{ m.id }}"></td>
                 <td class="wrap-any" data-label="源文件"><small>{{ m.source_path }}</small></td>
                 <td class="wrap-any" data-label="目标文件"><small>{{ m.dest_path }}</small></td>
                 <td data-label="状态">
@@ -112,18 +112,18 @@
         <div class="dropdown d-inline-block">
           <button type="button" class="btn btn-sm btn-outline-danger dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">批量操作</button>
           <ul class="dropdown-menu">
-            <li><button type="button" class="dropdown-item" onclick="submitBulkSelection('mapBulkForm','map-check','map_ids','确认批量删除选中的映射记录？仅删除数据库映射，不删除真实文件。')">删除映射</button></li>
-            <li><button type="button" class="dropdown-item" onclick="submitBulkSelection('mapResetForm','map-check','map_ids','确认批量重置选中的映射失败计数？')">重置失败计数</button></li>
+            <li><button type="button" class="dropdown-item" data-map-action="bulk" data-form="mapBulkForm" data-check="map-check" data-field="map_ids" data-confirm="确认批量删除选中的映射记录？仅删除数据库映射，不删除真实文件。">删除映射</button></li>
+            <li><button type="button" class="dropdown-item" data-map-action="bulk" data-form="mapResetForm" data-check="map-check" data-field="map_ids" data-confirm="确认批量重置选中的映射失败计数？">重置失败计数</button></li>
           </ul>
         </div>
         <div class="dropdown d-inline-block">
           <button type="button" class="btn btn-sm btn-outline-success dropdown-toggle" data-bs-toggle="dropdown" data-process-requires="worker">批量映射重试</button>
           <ul class="dropdown-menu">
-            <li><button type="button" class="dropdown-item" onclick="submitBulkRetry('fast')">快速重试</button></li>
-            <li><button type="button" class="dropdown-item" onclick="submitBulkRetry('deep')">深度重试</button></li>
+            <li><button type="button" class="dropdown-item" data-map-action="retry" data-mode="fast">快速重试</button></li>
+            <li><button type="button" class="dropdown-item" data-map-action="retry" data-mode="deep">深度重试</button></li>
           </ul>
         </div>
-        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="clearSelection('map-check')">取消选择</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-map-action="clear" data-map-check="map-check">取消选择</button>
       </div>
 
       <div class="panel-pagination">
@@ -145,22 +145,22 @@
         <div class="dropdown d-inline-block">
           <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">选择</button>
           <ul class="dropdown-menu">
-            <li><button type="button" class="dropdown-item" onclick="selectAllCacheFiltered()">全选筛选结果 ({{ cache_total }})</button></li>
-            <li><button type="button" class="dropdown-item" onclick="selectAllCurrentPage('cache-check')">全选本页</button></li>
-            <li><button type="button" class="dropdown-item" onclick="clearSelection('cache-check')">取消全选</button></li>
-            <li><button type="button" class="dropdown-item" onclick="invertCurrentPage('cache-check')">反选本页</button></li>
+            <li><button type="button" class="dropdown-item" data-map-action="select-cache-filtered">全选筛选结果 ({{ cache_total }})</button></li>
+            <li><button type="button" class="dropdown-item" data-map-action="select-page" data-map-check="cache-check">全选本页</button></li>
+            <li><button type="button" class="dropdown-item" data-map-action="clear" data-map-check="cache-check">取消全选</button></li>
+            <li><button type="button" class="dropdown-item" data-map-action="invert" data-map-check="cache-check">反选本页</button></li>
           </ul>
         </div>
       </div>
 
       <div class="table-responsive table-shell">
         <table class="table table-sm align-middle table-fixed cache-table table-grid list-card-table">
-          <thead><tr><th><input type="checkbox" aria-label="全选本页缓存" onclick="toggleAllByClass('cache-check', this.checked)"></th><th>源文件</th><th>目标文件</th><th>操作</th></tr></thead>
+          <thead><tr><th><input type="checkbox" aria-label="全选本页缓存" data-toggle-class="cache-check"></th><th>源文件</th><th>目标文件</th><th>操作</th></tr></thead>
           <tbody>
             {% if caches %}
               {% for c in caches %}
               <tr>
-                <td class="check-cell"><input class="form-check-input cache-check" type="checkbox" value="{{ c.id }}"></td>
+                <td class="check-cell"><input class="form-check-input cache-check" type="checkbox" value="{{ c.id }}" aria-label="选择缓存记录 {{ c.id }}"></td>
                 <td class="wrap-any" data-label="源文件"><small>{{ c.source_path }}</small></td>
                 <td class="wrap-any" data-label="目标文件"><small>{{ c.dest_path }}</small></td>
                 <td>
@@ -180,8 +180,8 @@
       </div>
       <div id="cacheBulkActions" class="selection-bar" style="display:none">
         <span id="cacheSelectionTip" class="badge text-bg-secondary">已选本页 0 项</span>
-        <button type="button" class="btn btn-sm btn-outline-danger" onclick="submitBulkSelection('cacheBulkForm','cache-check','cache_ids','确认批量删除选中的缓存记录？删除后这些源文件可再次硬链接。')">批量删除缓存</button>
-        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="clearSelection('cache-check')">取消选择</button>
+        <button type="button" class="btn btn-sm btn-outline-danger" data-map-action="bulk" data-form="cacheBulkForm" data-check="cache-check" data-field="cache_ids" data-confirm="确认批量删除选中的缓存记录？删除后这些源文件可再次硬链接。">批量删除缓存</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-map-action="clear" data-map-check="cache-check">取消选择</button>
       </div>
 
       <div class="panel-pagination">

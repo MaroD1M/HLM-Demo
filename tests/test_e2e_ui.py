@@ -150,6 +150,23 @@ def test_cron_visual_builder_and_selection_no_shift(live_server, page):
     assert abs(before['y'] - after['y']) < 1
 
 
+def test_cron_edit_uses_single_modal(live_server, page):
+    page.goto(live_server + '/cron')
+    assert page.locator('#editCronModal').count() == 1
+    first = page.locator('.cron-item').first
+    expected_name = first.locator('.cron-item-title span').first.inner_text()
+    first.locator('button[aria-label="更多操作"]').click()
+    first.locator('[data-cron-edit]').click()
+    expect(page.locator('#editCronModal')).to_be_visible()
+    expect(page.locator('#editCronName')).to_have_value(expected_name)
+    page.locator('#editCronType').select_option('batch_hardlink')
+    expect(page.locator('#editCronTargetWrap')).to_be_visible()
+    page.locator('#editCronType').select_option('clean_logs')
+    expect(page.locator('#editCronTargetWrap')).to_be_hidden()
+    page.locator('#editCronModal .btn-close').click()
+    expect(page.locator('#editCronModal')).to_be_hidden()
+
+
 def test_mapping_selection_bar(live_server, page):
     page.goto(live_server + '/mapping')
     page.locator('.map-check').first.check()

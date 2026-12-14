@@ -1,5 +1,42 @@
 # Changelog
 
+## [v0.5.8] - 2026-12-14
+
+### Added
+- 新增背景/表格/行条纹/品牌阴影等设计令牌，暗色主题改为令牌覆盖。
+- 新增 `static/js/` 前端模块：app、cron、mapping、logs、settings、notifier、hardlink_wizard、delete_monitor、theme-boot。
+- 新增共享路径工具 `core/services/path_utils.py`，统一包含/重叠判断。
+- 新增数据库迁移 v18：`file_link_map.dest_path`、`hardlink_cache.dest_path` 索引；活跃后台任务 `run_key` 部分唯一索引。
+- 新增 Playwright E2E：Cron 单一编辑 Modal；补充 API CSRF、设置 scope、登录锁定测试。
+
+### Changed
+- 视觉：统一圆角/阴影/表面颜色，收敛卡片渐变与 Logo 动画；首页 KPI 标注“累计/最近 20 次”并窄屏 2×2；回收站表格统一。
+- 响应式：移动端侧栏改为横向紧凑导航；硬链接操作列收窄。
+- 交互：向导仅最后一步显示保存并拦截 Enter；疑似误删批量栏改为本页/反选/取消；通知器字段按类型联动；主题按钮语义明确；设置帮助统一 Tooltip；Cron 改为单一编辑 Modal。
+- 可访问性：行内复选框补充 `aria-label`；主题按钮增加 `aria-pressed`。
+- 前端安全：全部内联脚本外置，移除内联事件处理器，CSP `script-src` 收紧为 `'self'`。
+- 查询/性能：首页与硬链接列表去除无效查询；Cron 列表消除 N+1；硬链接扫描改为 savepoint + 每 50 条提交；大 ID 删除分批；`backfill_batch_limit` 真正生效；分页参数统一走 `parse_page_params`。
+- 表单/路径：抽出硬链接表单解析与校验；下载器/通知器代理地址限制为 http/https。
+- 凭据：新写入使用 PBKDF2 派生密钥，保留旧 Fernet/SHA-256 密文解密兼容；解密失败记录日志。
+- 登录锁定：失败状态落实例目录文件并使用 `flock`，多 Worker 共享。
+- 调度：Cron 变更写入 revision，Scheduler 子进程定期重载。
+- 默认值：GitHub 版本检查默认值统一为关闭；诊断日志目录与运行目录一致。
+
+### Fixed
+- 修复启用关键口令后诊断“恢复备份/预览”无法操作的问题。
+- 修复并发请求可能重复入队同一任务的问题。
+- 修复 Web 进程修改 Cron 后需重启才生效的问题。
+- 修复回收站恢复/删除失败时向用户回显内部异常文本的问题。
+
+### Security
+- 所有写请求（含 `/api/v1/jobs` POST/stop）统一校验 CSRF；API 调用需携带 `X-CSRF-Token`。
+- 未知 `save_scope` 直接拒绝，避免越权写入全部设置。
+
+### Compatibility
+- 数据库 schema 从 v17 升级到 v18；启动时自动迁移，并先创建迁移前备份。
+- 旧凭据密文继续可解密，新写入使用新 KDF。
+- 外部 API 客户端需新增 `X-CSRF-Token` 请求头；页面使用不受影响。
+
 ## [v0.5.7] - 2026-12-09
 
 ### Added
