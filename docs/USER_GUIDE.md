@@ -2,37 +2,9 @@
 
 本文档说明首次初始化、任务配置、删除保护、映射回填、回收站、定时任务、通知和诊断流程。
 
-## 1. 界面预览
+配套文档：[项目主页](../README.md) · [部署与运维](DEPLOYMENT.md) · [架构说明](ARCHITECTURE.md) · [更新日志](../CHANGELOG.md)
 
-### 仪表盘
-
-![仪表盘](static/images/screenshots/dashboard.png)
-
-### 硬链接任务
-
-![硬链接任务](static/images/screenshots/hardlink.png)
-
-### 疑似误删处理
-
-![疑似误删处理](static/images/screenshots/delete-monitor.png)
-
-### 映射与缓存
-
-![映射与缓存](static/images/screenshots/mapping.png)
-
-### 回收站
-
-![回收站](static/images/screenshots/recycle.png)
-
-### 系统诊断
-
-![系统诊断](static/images/screenshots/diagnostics.png)
-
-### 系统设置
-
-![系统设置](static/images/screenshots/settings.png)
-
-## 2. 首次初始化
+## 1. 首次初始化
 
 1. 启动服务后访问 `http://主机IP:5000`。
 2. 系统跳转 `/setup`。
@@ -51,7 +23,7 @@ cat data/instance/setup_token.txt
 HLM_ALLOW_NO_AUTH=true
 ```
 
-## 3. 仪表盘
+## 2. 仪表盘
 
 仪表盘包含：
 
@@ -63,7 +35,7 @@ HLM_ALLOW_NO_AUTH=true
 
 后台任务面板在页面可见时每 10 秒刷新，支持停止排队/运行中的任务，并可按结果筛选/清理历史。
 
-## 4. 配置下载器
+## 3. 配置下载器
 
 进入“下载器”：
 
@@ -78,7 +50,7 @@ HLM_ALLOW_NO_AUTH=true
 - 容器内不要写 `127.0.0.1` 访问宿主机服务。
 - 如需代理，优先使用下载器独立代理或 `host.docker.internal`。
 
-## 5. 配置通知器
+## 4. 配置通知器
 
 进入“通知器”：
 
@@ -87,7 +59,7 @@ HLM_ALLOW_NO_AUTH=true
 - URL/Token 会加密保存。
 - 保存后可点击“测试”。
 
-## 6. 新建硬链接任务
+## 5. 新建硬链接任务
 
 进入“硬链接任务 -> 新建任务”：
 
@@ -105,7 +77,7 @@ HLM_ALLOW_NO_AUTH=true
    - 是否使用回收站
 7. 新任务默认开启“删除联动仅记录不执行（dry-run）”。
 
-## 7. 执行任务
+## 6. 执行任务
 
 任务列表提供：
 
@@ -123,7 +95,7 @@ HLM_ALLOW_NO_AUTH=true
 3. 查看日志和映射。
 4. 确认无误后关闭 dry-run。
 
-## 8. 删除联动
+## 7. 删除联动
 
 删除联动支持：
 
@@ -141,7 +113,7 @@ HLM_ALLOW_NO_AUTH=true
 - 驳回。
 - 批量确认/驳回。
 
-## 9. 映射与缓存
+## 8. 映射与缓存
 
 进入“映射与缓存”：
 
@@ -172,7 +144,7 @@ HLM_ALLOW_NO_AUTH=true
 - `manual`：手动来源。
 - `pending`：待判定来源。
 
-## 10. 回收站
+## 9. 回收站
 
 进入“回收站”：
 
@@ -186,7 +158,7 @@ HLM_ALLOW_NO_AUTH=true
 - 生产环境开启回收站，并挂载 `data/recycle`。
 - 设置合理保留天数，例如 30 天。
 
-## 11. 定时任务
+## 10. 定时任务
 
 进入“定时任务”：
 
@@ -198,7 +170,7 @@ HLM_ALLOW_NO_AUTH=true
 
 默认单容器由内嵌 Scheduler 运行 cron；分离部署时由外部 scheduler 服务运行。
 
-## 12. 系统设置
+## 11. 系统设置
 
 系统设置包含：
 
@@ -214,7 +186,9 @@ HLM_ALLOW_NO_AUTH=true
 - 管理员密码
 - 可选安全策略
 
-## 13. 安全建议
+![系统设置](../static/images/screenshots/settings.png)
+
+## 12. 安全建议
 
 - 首次初始化必须使用令牌。
 - HTTPS 后设置 `SESSION_COOKIE_SECURE=true`。
@@ -224,7 +198,7 @@ HLM_ALLOW_NO_AUTH=true
 - 开启回收站和 cross-seed 保护。
 - 不要将 `data/instance` 放在 NFS/SMB。
 
-## 14. 诊断与备份
+## 13. 诊断与备份
 
 进入“系统诊断”：
 
@@ -236,32 +210,13 @@ HLM_ALLOW_NO_AUTH=true
 
 恢复后建议重启容器。
 
-## 15. 截图重新生成
+## 14. 版本与更新
 
-开发环境可用：
+- 侧边栏底部显示当前版本号，点击进入“安全与版本”。
+- 点击“检查更新”可查看本地版本、远端版本和上次检查时间；发现新版本时页面会显示提示。
+- 版本检查为手动模式，不会在后台自动访问 GitHub；内网无法访问时可忽略该功能。
 
-```bash
-bash scripts/take_screenshots.sh
-```
-
-脚本会使用临时数据库启动 gunicorn，使用 headless Chromium 生成：
-
-```text
-static/images/screenshots/*.png
-```
-
-需要本机安装 `chromium`。
-
-## 16. 版本与更新
-
-- 侧边栏底部显示当前版本号。
-- 点击“检查更新”后，如果发现 GitHub 新版本，版本号右侧会显示提示点，并在当前浏览器会话中提示一次。
-- 点击版本号进入“安全与版本”，可查看本地版本、远端版本和上次检查时间。
-- “检查更新”会强制刷新版本信息；内网无法访问 GitHub 时可忽略该功能。
-- 版本检查为手动模式，不会在后台自动访问 GitHub；页面加载不会因版本检查被阻塞，侧边栏使用轻量 `/api/version`。
-- v0.5.1 起应用内开发模式已彻底移除，旧 `instance/dev_runtime.env` 和 `data/devsrc` 可删除。
-
-## 17. 后台服务管理
+## 15. 后台服务管理
 
 进入“系统设置 -> 后台服务”：
 

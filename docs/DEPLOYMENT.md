@@ -1,12 +1,13 @@
 # HLM-Demo 部署与运维指南（v0.5.9）
 
-本文档面向生产/实测部署。v0.5.3 起默认使用单个 `hlm` 容器，worker/scheduler 由应用内嵌监管；`docker-compose.prod.yml` 仍支持分离部署。
+本文档面向生产/实测部署。默认使用单个 `hlm` 容器，worker/scheduler 由应用内嵌监管；`docker-compose.prod.yml` 仍支持分离部署。
 
 配套文档：
 
 - [操作指南](USER_GUIDE.md)
 - [架构说明](ARCHITECTURE.md)
-- [技术交接文档](TECHNICAL_HANDOVER.md)
+- [更新日志](../CHANGELOG.md)
+- [项目主页](../README.md)
 
 已发布镜像：
 
@@ -74,7 +75,7 @@ HLM_ALLOW_NO_AUTH=false
 ## 4. 启动
 
 ```bash
-# v0.5.3 将 worker/scheduler 内嵌到 hlm，旧版分离容器请一并清理
+# 如从旧版分离部署升级，先清理旧的 worker/scheduler 容器
 docker compose down --remove-orphans
 docker compose pull
 docker compose up -d
@@ -183,7 +184,7 @@ docker compose -f docker-compose.prod.yml --profile backup run --rm backup
 - 备份文件权限为 `600`。
 - 若使用自动生成的 `SECRET_KEY`，请同时保留 `instance/secret_key`，否则恢复后无法解密凭据。
 
-## 8. 升级
+## 8. 升级与兼容性
 
 ```bash
 docker compose pull
@@ -202,15 +203,15 @@ docker compose up -d
 
 升级前建议手动备份数据库与 `instance/secret_key`。
 
-## 9. 开发/调试部署（v0.5.1 起已移除）
+### 兼容性说明
 
-v0.5.1 起彻底移除应用内开发模式：不再自动拉取 Git 仓库、不再同步依赖、不再读取 `instance/dev_runtime.env`，也不再挂载 `data/devsrc`。
+- 数据库 schema 升到 v18，启动时自动迁移。
+- 新增配置项启动时自动补写；已移除功能的旧配置行不会影响运行。
+- 旧页面路由全部保留，书签可继续使用。
+- 旧任务与 Cron 配置保持兼容；无法识别的 Cron 会落到“自定义”表达式。
+- 静态资源按版本缓存，升级后自动失效；本地开发可设置 `HLM_STATIC_MAX_AGE_SECONDS=0`。
 
-- 旧版 `instance/dev_runtime.env`、`data/devsrc` 和 `dev_*` 配置可以删除。
-- 生产更新统一使用 `docker compose pull && docker compose up -d --force-recreate`。
-- 本地开发请在仓库内使用 Python 虚拟环境运行。
-
-## 10. API 快速验证
+## 9. API 快速验证
 
 ```bash
 curl http://127.0.0.1:5000/api/health
@@ -230,15 +231,7 @@ curl -X POST http://127.0.0.1:5000/api/v1/jobs \
 
 > API 与页面共用登录态；所有写请求（含 API POST/PUT/PATCH/DELETE）都需要与会话匹配的 `X-CSRF-Token`。启用登录时请先登录再调用。
 
-### 升级兼容性
-
-- 数据库 schema 升到 v18，启动时自动迁移。
-- 新增配置项启动时自动补写；已移除功能的旧配置行不会影响运行。
-- 旧页面路由全部保留，书签可继续使用。
-- 旧任务与 Cron 配置保持兼容；无法识别的 Cron 会落到“自定义”表达式。
-- 静态资源按版本缓存，升级后自动失效；本地开发可设置 `HLM_STATIC_MAX_AGE_SECONDS=0`。
-
-## 11. 常见问题
+## 10. 常见问题
 
 ### 页面一直跳转 `/setup`
 - 未创建管理员，且 `HLM_ALLOW_NO_AUTH=false`。
@@ -257,25 +250,27 @@ curl -X POST http://127.0.0.1:5000/api/v1/jobs \
 ### 备份恢复后凭据无法解密
 - 恢复时未保留对应 `SECRET_KEY` 或 `instance/secret_key`。
 
+### 拉取镜像报 `Get "https://ghcr.io/v2/": EOF`
+- Docker daemon 到 `ghcr.io` 的 TLS 连接被代理或网络中断。
+- 在宿主机执行 `curl -I https://ghcr.io/v2/`，正常应返回 `401 Unauthorized`。
+- 如直连正常，检查 Docker daemon 的 `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY`，或将 `ghcr.io` 加入代理直连规则后重启 Docker。
+
 ### SQLite database is locked
 - 确认 `data/instance` 位于本地文件系统。
 - 不要将 instance 放到 NFS/SMB。
 - 保持 `GUNICORN_WORKERS=1`。
 
-## 12. 测试
+## 11. 维护与发布
+
+### 测试
 
 ```bash
 make check
 make coverage
-```
-
-非 root 环境建议额外验证：
-
-```bash
 pytest -q tests
 ```
 
-## 13. 构建镜像
+### 构建镜像
 
 本地构建：
 
