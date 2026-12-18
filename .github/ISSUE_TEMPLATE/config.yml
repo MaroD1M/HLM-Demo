@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 使用指南与诊断说明
+    url: https://github.com/MaroD1M/HLM-Demo/blob/master/docs/USER_GUIDE.md
+    about: 初始化、任务配置、删除保护、诊断与备份流程
+  - name: 部署与运维
+    url: https://github.com/MaroD1M/HLM-Demo/blob/master/docs/DEPLOYMENT.md
+    about: 部署、升级和常见故障排查
+  - name: 安全报告
+    url: https://github.com/MaroD1M/HLM-Demo/security/advisories/new
+    about: 请勿在公开 Issue 中提交安全问题或密钥
